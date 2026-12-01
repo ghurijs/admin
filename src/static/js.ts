@@ -1,6 +1,6 @@
 // Progressive-enhancement script for the admin, served at `<admin>/static/admin.js`. Every core flow works
 // without it; it adds select-all for actions, the action counter, prepopulated slugs, inline "Add another"
-// rows, multi-select filtering, the nav-sidebar toggle and autocomplete result picking.
+// rows, multi-select filtering, searchable selects, the nav-sidebar toggle and autocomplete result picking.
 export const ADMIN_JS = `
 (function () {
   'use strict';
@@ -94,6 +94,7 @@ export const ADMIN_JS = `
         total.value = String(n + 1);
         initPrepopulated(row);
         initAutocomplete(row);
+        initSearchableSelects(row);
         refresh();
       });
       function renumber() {
@@ -123,6 +124,111 @@ export const ADMIN_JS = `
         var q = input.value.toLowerCase();
         Array.prototype.forEach.call(select.options, function (o) { o.hidden = q !== '' && o.text.toLowerCase().indexOf(q) === -1 && !o.selected; });
       });
+    });
+  }
+
+  // ---- searchable selects (single selects with many options get a filter box) -------------------
+  var SEARCH_MIN_OPTIONS = 10, SEARCH_MAX_SHOWN = 200;
+  function initSearchableSelects(root) {
+    $('form select', root).forEach(function (select) {
+      if (select.multiple || select.disabled || select.dataset.searchInit || select.hasAttribute('data-no-search')) return;
+      if (select.options.length <= SEARCH_MIN_OPTIONS) return;
+      if (select.closest('.actions, .autocomplete-widget, .select-search')) return;
+      select.dataset.searchInit = '1';
+
+      var wrap = document.createElement('span'); wrap.className = 'select-search';
+      var toggle = document.createElement('button');
+      toggle.type = 'button'; toggle.className = 'select-search-toggle';
+      toggle.setAttribute('aria-haspopup', 'listbox'); toggle.setAttribute('aria-expanded', 'false');
+      var label = document.createElement('span'); toggle.appendChild(label);
+      var panel = document.createElement('div'); panel.className = 'select-search-panel hidden';
+      var input = document.createElement('input');
+      input.type = 'search'; input.placeholder = 'Search…'; input.autocomplete = 'off';
+      input.setAttribute('aria-label', 'Search options');
+      var list = document.createElement('ul'); list.className = 'select-search-list'; list.setAttribute('role', 'listbox');
+      panel.appendChild(input); panel.appendChild(list);
+      select.parentNode.insertBefore(wrap, select);
+      wrap.appendChild(toggle); wrap.appendChild(select); wrap.appendChild(panel);
+      select.tabIndex = -1;
+
+      var items = [], active = -1;
+      function sync() {
+        var o = select.options[select.selectedIndex];
+        label.textContent = o ? o.text : '';
+        toggle.title = label.textContent;
+      }
+      function setActive(i) {
+        if (items[active]) items[active].classList.remove('active');
+        active = i;
+        if (items[active]) { items[active].classList.add('active'); items[active].scrollIntoView({ block: 'nearest' }); }
+      }
+      function render() {
+        var q = input.value.trim().toLowerCase(), shown = 0, more = 0, current = -1;
+        list.innerHTML = ''; items = [];
+        Array.prototype.forEach.call(select.options, function (o) {
+          if (o.disabled || (q !== '' && o.text.toLowerCase().indexOf(q) === -1)) return;
+          if (shown >= SEARCH_MAX_SHOWN) { more++; return; }
+          var li = document.createElement('li');
+          li.setAttribute('role', 'option'); li.dataset.value = o.value; li.textContent = o.text; li.title = o.text;
+          if (o.selected) { li.setAttribute('aria-selected', 'true'); current = shown; }
+          list.appendChild(li); items.push(li); shown++;
+        });
+        if (!shown || more) {
+          var note = document.createElement('li'); note.className = 'select-search-note';
+          note.textContent = shown ? more + ' more. Type to narrow the list.' : 'No results found.';
+          list.appendChild(note);
+        }
+        active = -1; setActive(current >= 0 ? current : (q !== '' && shown ? 0 : -1));
+      }
+      function place() {
+        var r = toggle.getBoundingClientRect(), h = panel.offsetHeight;
+        var up = r.bottom + h > window.innerHeight && r.top > h;
+        panel.style.left = Math.max(4, Math.min(r.left, window.innerWidth - panel.offsetWidth - 4)) + 'px';
+        panel.style.top = (up ? r.top - h : r.bottom) + 'px';
+        panel.style.minWidth = r.width + 'px';
+      }
+      function isOpen() { return !panel.classList.contains('hidden'); }
+      function open() {
+        if (isOpen()) return;
+        input.value = ''; panel.classList.remove('hidden'); toggle.setAttribute('aria-expanded', 'true');
+        render(); place(); input.focus();
+        document.addEventListener('mousedown', outside, true);
+        window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', close);
+      }
+      function close() {
+        if (!isOpen()) return;
+        panel.classList.add('hidden'); toggle.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('mousedown', outside, true);
+        window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', close);
+      }
+      function outside(e) { if (!wrap.contains(e.target)) close(); }
+      function onScroll(e) { if (!panel.contains(e.target)) close(); }
+      function choose(li) {
+        if (!li || li.dataset.value === undefined) return;
+        if (select.value !== li.dataset.value) {
+          select.value = li.dataset.value;
+          select.dispatchEvent(new Event('input', { bubbles: true }));
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        sync(); close(); toggle.focus();
+      }
+      toggle.addEventListener('click', function () { if (isOpen()) close(); else open(); });
+      toggle.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); }
+      });
+      input.addEventListener('input', function () { render(); place(); });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); if (items.length) setActive((active + 1) % items.length); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); if (items.length) setActive((active - 1 + items.length) % items.length); }
+        else if (e.key === 'Enter') { e.preventDefault(); choose(items[active]); }
+        else if (e.key === 'Escape') { e.preventDefault(); close(); toggle.focus(); }
+        else if (e.key === 'Tab') { close(); toggle.focus(); }
+      });
+      list.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      list.addEventListener('click', function (e) { choose(e.target.closest('li')); });
+      select.addEventListener('change', sync);
+      select.addEventListener('focus', function () { toggle.focus(); });
+      sync();
     });
   }
 
@@ -181,6 +287,7 @@ export const ADMIN_JS = `
 
   function init() {
     initActions(); initPrepopulated(document); initInlines(); initSelectFilters(); initAutocomplete(document);
+    initSearchableSelects(document);
     initNavSidebar(); initCancelLinks();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

@@ -18,7 +18,6 @@ import { type FormDataLike, FormField, type ModelForm } from './forms'
 import { SUCCESS } from './messages'
 import { type Fieldset, ModelAdmin } from './options'
 import { site } from './site'
-import { PasswordFormPage } from './templates/pages'
 import { capfirst, objectRepr, quote, unquote } from './utils'
 
 const PASSWORD_HELP = 'Raw passwords are not stored, so there is no way to see the user’s password.'
@@ -203,6 +202,7 @@ export class UserAdmin extends ModelAdmin<any> {
     }
     const ctx = await this.adminSite.eachContext(c)
     const help = passwordValidatorsHelpTexts()
+    const { PasswordFormPage } = ctx.theme
     return this.adminSite.render(
       c,
       <PasswordFormPage

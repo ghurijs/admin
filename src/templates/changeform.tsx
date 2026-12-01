@@ -1,8 +1,8 @@
 // Add / change form page (Django's admin/change_form.html, fieldset.html, edit_inline/*).
 import type { Child } from 'hono/jsx'
 import type { FormField, ModelForm } from '../forms'
-import { type AdminContext, type Crumb, CsrfInput, Page } from './base'
-import { ErrorList, fieldId, Widget } from './widgets'
+import { type AdminContext, type Crumb, CsrfInput } from './base'
+import { fieldId } from './widgets'
 
 export type AdminFieldView =
   | {
@@ -104,7 +104,8 @@ function Label({ f }: { f: Extract<AdminFieldView, { kind: 'field' }> }) {
   )
 }
 
-function FieldBox({ f, single }: { f: AdminFieldView; single: boolean }) {
+function FieldBox({ ctx, f, single }: { ctx: AdminContext; f: AdminFieldView; single: boolean }) {
+  const { ErrorList, Widget } = ctx.theme
   if (f.kind === 'readonly') {
     return (
       <div>
@@ -151,7 +152,8 @@ function FieldBox({ f, single }: { f: AdminFieldView; single: boolean }) {
   )
 }
 
-function FieldLine({ line }: { line: FieldLineView }) {
+function FieldLine({ ctx, line }: { ctx: AdminContext; line: FieldLineView }) {
+  const { ErrorList } = ctx.theme
   const single = line.fields.length === 1
   const errs = single && line.fields[0].kind === 'field' ? line.fields[0].errors : []
   const visible = line.fields.some((f) => f.kind === 'readonly' || !f.field.isHidden)
@@ -167,11 +169,11 @@ function FieldLine({ line }: { line: FieldLineView }) {
     <div class={cls}>
       {single ? <ErrorList errors={errs} /> : null}
       {single ? (
-        <FieldBox f={line.fields[0]} single />
+        <FieldBox ctx={ctx} f={line.fields[0]} single />
       ) : (
         <div class="flex-container form-multiline">
           {line.fields.map((f) => (
-            <FieldBox f={f} single={false} />
+            <FieldBox ctx={ctx} f={f} single={false} />
           ))}
         </div>
       )}
@@ -179,15 +181,15 @@ function FieldLine({ line }: { line: FieldLineView }) {
   )
 }
 
-export function Fieldset({
-  fs,
-  headingLevel = 2,
-  id,
-}: {
+export interface FieldsetProps {
+  ctx: AdminContext
   fs: FieldsetView
   headingLevel?: 2 | 3 | 4
   id?: string
-}) {
+}
+
+/** One fieldset of a form (Django's `admin/includes/fieldset.html`). */
+export function Fieldset({ ctx, fs, headingLevel = 2, id }: FieldsetProps) {
   const H = `h${headingLevel}` as any
   const collapse = fs.classes.includes('collapse')
   const cls = ['module', 'aligned', ...fs.classes.filter((c) => c !== 'collapse')].join(' ')
@@ -195,7 +197,7 @@ export function Fieldset({
     <>
       {fs.description ? <div class="description">{fs.description}</div> : null}
       {fs.lines.map((line) => (
-        <FieldLine line={line} />
+        <FieldLine ctx={ctx} line={line} />
       ))}
     </>
   )
@@ -248,7 +250,8 @@ function DeleteCell({ inline, f }: { inline: InlineView; f: InlineFormView }) {
   )
 }
 
-function TabularRow({ inline, f }: { inline: InlineView; f: InlineFormView }) {
+function TabularRow({ ctx, inline, f }: { ctx: AdminContext; inline: InlineView; f: InlineFormView }) {
+  const { ErrorList, Widget } = ctx.theme
   const nonField = f.form.nonFieldErrors()
   const hasErrors = f.cells.some((c) => c.kind === 'field' && c.errors.length)
   return (
@@ -305,7 +308,8 @@ function TabularRow({ inline, f }: { inline: InlineView; f: InlineFormView }) {
   )
 }
 
-function TabularInline({ inline }: { inline: InlineView }) {
+function TabularInline({ ctx, inline }: InlineFormsetProps) {
+  const { ErrorList } = ctx.theme
   return (
     <div
       class={`js-inline-admin-formset inline-group${inline.classes.length ? ` ${inline.classes.join(' ')}` : ''}`}
@@ -343,14 +347,14 @@ function TabularInline({ inline }: { inline: InlineView }) {
             </thead>
             <tbody data-inline-rows>
               {inline.forms.map((f) => (
-                <TabularRow inline={inline} f={f} />
+                <TabularRow ctx={ctx} inline={inline} f={f} />
               ))}
             </tbody>
           </table>
           {inline.emptyForm && inline.canAdd ? (
             <>
               <template class="empty-form-template">
-                <TabularRow inline={inline} f={inline.emptyForm} />
+                <TabularRow ctx={ctx} inline={inline} f={inline.emptyForm} />
               </template>
               <div class="add-row hidden">
                 <a href="#" role="button">
@@ -365,7 +369,8 @@ function TabularInline({ inline }: { inline: InlineView }) {
   )
 }
 
-function StackedForm({ inline, f }: { inline: InlineView; f: InlineFormView }) {
+function StackedForm({ ctx, inline, f }: { ctx: AdminContext; inline: InlineView; f: InlineFormView }) {
+  const { ErrorList, Fieldset } = ctx.theme
   return (
     <div
       class={`inline-related${f.pkValue ? ' has_original' : ''}${f.isEmptyForm ? ' empty-form last-related' : ''}`}
@@ -403,7 +408,7 @@ function StackedForm({ inline, f }: { inline: InlineView; f: InlineFormView }) {
       </h3>
       <ErrorList errors={f.form.nonFieldErrors()} nonfield />
       {f.fieldsets.map((fs) => (
-        <Fieldset fs={fs} headingLevel={4} />
+        <Fieldset ctx={ctx} fs={fs} headingLevel={4} />
       ))}
       {f.pkValue !== null ? (
         <input
@@ -417,7 +422,8 @@ function StackedForm({ inline, f }: { inline: InlineView; f: InlineFormView }) {
   )
 }
 
-function StackedInline({ inline }: { inline: InlineView }) {
+function StackedInline({ ctx, inline }: InlineFormsetProps) {
+  const { ErrorList } = ctx.theme
   return (
     <div
       class={`js-inline-admin-formset inline-group${inline.classes.length ? ` ${inline.classes.join(' ')}` : ''}`}
@@ -434,13 +440,13 @@ function StackedInline({ inline }: { inline: InlineView }) {
         <ErrorList errors={inline.nonFormErrors} nonfield />
         <div data-inline-rows>
           {inline.forms.map((f) => (
-            <StackedForm inline={inline} f={f} />
+            <StackedForm ctx={ctx} inline={inline} f={f} />
           ))}
         </div>
         {inline.emptyForm && inline.canAdd ? (
           <>
             <template class="empty-form-template">
-              <StackedForm inline={inline} f={inline.emptyForm} />
+              <StackedForm ctx={ctx} inline={inline} f={inline.emptyForm} />
             </template>
             <div class="add-row hidden">
               <a href="#" role="button">
@@ -454,7 +460,22 @@ function StackedInline({ inline }: { inline: InlineView }) {
   )
 }
 
-export function SubmitRow({ row }: { row: SubmitRowView }) {
+export interface InlineFormsetProps {
+  ctx: AdminContext
+  inline: InlineView
+}
+
+/** One inline formset (Django's `edit_inline/tabular.html` / `stacked.html`, by `inline.kind`). */
+export function InlineFormset(props: InlineFormsetProps) {
+  return props.inline.kind === 'tabular' ? <TabularInline {...props} /> : <StackedInline {...props} />
+}
+
+export interface SubmitRowProps {
+  row: SubmitRowView
+}
+
+/** The save/delete buttons (Django's `submit_line.html`). */
+export function SubmitRow({ row }: SubmitRowProps) {
   return (
     <div class="submit-row">
       {row.showSave ? <input type="submit" value="Save" class="default" name="_save" /> : null}
@@ -481,6 +502,7 @@ export function SubmitRow({ row }: { row: SubmitRowView }) {
 
 export function ChangeFormPage(props: ChangeFormPageProps) {
   const { ctx } = props
+  const { Page, ErrorList, Fieldset, InlineFormset, SubmitRow } = ctx.theme
   const hasTools = props.historyUrl || props.viewOnSiteUrl || props.objectToolsExtra
   return (
     <Page
@@ -532,15 +554,11 @@ export function ChangeFormPage(props: ChangeFormPageProps) {
             ) : null}
             <ErrorList errors={props.nonFieldErrors} nonfield />
             {props.fieldsets.map((fs) => (
-              <Fieldset fs={fs} />
+              <Fieldset ctx={ctx} fs={fs} />
             ))}
-            {props.inlines.map((inline) =>
-              inline.kind === 'tabular' ? (
-                <TabularInline inline={inline} />
-              ) : (
-                <StackedInline inline={inline} />
-              ),
-            )}
+            {props.inlines.map((inline) => (
+              <InlineFormset ctx={ctx} inline={inline} />
+            ))}
             <SubmitRow row={props.submitRow} />
           </div>
         </form>

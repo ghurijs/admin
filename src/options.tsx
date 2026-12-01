@@ -48,16 +48,9 @@ import { addMessage, type MessageLevel, SUCCESS, WARNING } from './messages'
 import { ADDITION, CHANGE, type ChangeMessageEntry, DELETION, LogEntry } from './models'
 import type { AdminSite } from './site'
 import type { Crumb } from './templates/base'
-import {
-  type AdminFieldView,
-  ChangeFormPage,
-  type FieldsetView,
-  type InlineFormView,
-  type InlineView,
-} from './templates/changeform'
-import { ChangeListPage, type ResultCell, type ResultHeader, type ResultRow } from './templates/changelist'
-import { DeleteConfirmationPage, type DeletedTree, HistoryPage } from './templates/pages'
-import { Widget } from './templates/widgets'
+import type { AdminFieldView, FieldsetView, InlineFormView, InlineView } from './templates/changeform'
+import type { ResultCell, ResultHeader, ResultRow } from './templates/changelist'
+import type { DeletedTree } from './templates/pages'
 import {
   capfirst,
   formatDateTime,
@@ -1198,6 +1191,7 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
     const title = canChange
       ? `Select ${this.opts.verboseName} to change`
       : `Select ${this.opts.verboseName} to view`
+    const { ChangeListPage } = ctx.theme
     return this.adminSite.render(
       c,
       <ChangeListPage
@@ -1337,6 +1331,7 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
     const preserved = cl.preservedFilters()
     const empty = this.getEmptyValueDisplay()
     const pkName = this.opts.pk.name
+    const { Widget } = this.adminSite.getTheme()
     const rows: ResultRow[] = []
     for (let r = 0; r < cl.resultList.length; r++) {
       const obj = cl.resultList[r] as M
@@ -1569,6 +1564,7 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
     const url = new URL(c.req.url)
     const crumbs = await this.breadcrumbs(c, [{ label: add ? `Add ${name}` : objectRepr(obj) }])
     const anyMultipart = multipart || formsets.some((f) => f.formset.opts.fields.some((x) => x.isFile))
+    const { ChangeFormPage } = ctx.theme
     return this.adminSite.render(
       c,
       <ChangeFormPage
@@ -1648,6 +1644,7 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
     const title =
       permsNeeded.length || prot.length ? `Cannot delete ${this.opts.verboseName}` : 'Are you sure?'
     const url = new URL(c.req.url)
+    const { DeleteConfirmationPage } = ctx.theme
     return this.adminSite.render(
       c,
       <DeleteConfirmationPage
@@ -1705,6 +1702,7 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
     }
     const ctx = await this.adminSite.eachContext(c)
     const preserved = this.getPreservedFilters(c)
+    const { HistoryPage } = ctx.theme
     return this.adminSite.render(
       c,
       <HistoryPage
