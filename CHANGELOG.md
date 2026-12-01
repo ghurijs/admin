@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.1
 
 - Admin themes: everything the admin renders is resolved through an `AdminTheme` (`Page`, the site and ModelAdmin
   pages, `Fieldset`, `InlineFormset`, `SubmitRow`, `Widget`, `ErrorList`, … plus the static files served at
