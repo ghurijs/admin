@@ -68,15 +68,14 @@ function includeBlank(field: FormField): boolean {
 const MULTI_HELP = 'Hold down “Control”, or “Command” on a Mac, to select more than one.'
 
 /** Render one form field's input(s). */
-export function Widget({
-  form,
-  field,
-  extraAttrs,
-}: {
+export interface WidgetProps {
   form: ModelForm
   field: FormField
+  /** Extra HTML attributes merged over `field.attrs`. */
   extraAttrs?: Record<string, unknown>
-}) {
+}
+
+export function Widget({ form, field, extraAttrs }: WidgetProps) {
   const name = form.addPrefix(field.name)
   const id = fieldId(form, field.name)
   const value = form.valueFor(field.name)
@@ -328,7 +327,13 @@ export function Readonly({ value }: { value: unknown }) {
 }
 
 /** Error list (`<ul class="errorlist">`). */
-export function ErrorList({ errors, nonfield }: { errors?: string[]; nonfield?: boolean }) {
+export interface ErrorListProps {
+  errors?: string[]
+  /** Non-field errors (`errorlist nonfield`). */
+  nonfield?: boolean
+}
+
+export function ErrorList({ errors, nonfield }: ErrorListProps) {
   if (!errors?.length) return null
   return (
     <ul class={`errorlist${nonfield ? ' nonfield' : ''}`}>

@@ -126,7 +126,68 @@ export {
   site,
   VERSION,
 } from './site'
-export type { AdminContext, AppEntry, Crumb, ModelEntry } from './templates/base'
+export {
+  type AdminAssets,
+  type AdminContext,
+  type AppEntry,
+  type AppListProps,
+  type BreadcrumbsProps,
+  type Crumb,
+  CsrfInput,
+  type MessageListProps,
+  type ModelEntry,
+  type PageProps,
+} from './templates/base'
+export type {
+  AdminFieldView,
+  ChangeFormPageProps,
+  FieldLineView,
+  FieldsetProps,
+  FieldsetView,
+  InlineFormsetProps,
+  InlineFormView,
+  InlineView,
+  SubmitRowProps,
+  SubmitRowView,
+} from './templates/changeform'
+export type {
+  ChangeListFilterView,
+  ChangeListPageProps,
+  DateHierarchyView,
+  ResultCell,
+  ResultHeader,
+  ResultRow,
+} from './templates/changelist'
+export type {
+  AppIndexPageProps,
+  AutocompleteResult,
+  AutocompleteResultsProps,
+  DatabaseErrorPageProps,
+  DeleteConfirmationPageProps,
+  DeletedTree,
+  HistoryEntry,
+  HistoryPageProps,
+  IndexPageProps,
+  LoggedOutPageProps,
+  LoginPageProps,
+  MessagePageProps,
+  PasswordChangeDonePageProps,
+  PasswordFormField,
+  PasswordFormPageProps,
+  RecentAction,
+} from './templates/pages'
+export { type ErrorListProps, fieldId, type WidgetProps } from './templates/widgets'
+export {
+  type AdminComponent,
+  type AdminStaticFile,
+  type AdminTheme,
+  type AdminThemeOverrides,
+  createTheme,
+  defaultTheme,
+  getAdminTheme,
+  resolveTheme,
+  setAdminTheme,
+} from './theme'
 export { quote, unquote } from './utils'
 
 /**

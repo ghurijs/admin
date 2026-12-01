@@ -107,6 +107,7 @@ input[type=text], input[type=password], input[type=email], input[type=url], inpu
 }
 input[type=text]:focus, input[type=password]:focus, input[type=email]:focus, input[type=url]:focus, input[type=number]:focus, input[type=search]:focus, input[type=date]:focus, input[type=datetime-local]:focus, input[type=time]:focus, textarea:focus, select:focus { border-color: var(--body-quiet-color); outline: 2px solid var(--primary); outline-offset: 0; }
 select { height: 1.875rem; }
+select:not([multiple]), .select-search-toggle { -webkit-appearance: none; appearance: none; padding-right: 28px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 9px center; background-size: 10px 6px; }
 select[multiple] { height: auto; min-height: 150px; }
 .button, input[type=submit], input[type=button], .submit-row input, a.button, button.button {
   background: var(--button-bg); padding: 10px 15px; border: none; border-radius: 4px; color: var(--button-fg); cursor: pointer; transition: background .15s; font-size: .8125rem; display: inline-block; line-height: 1.1;
@@ -161,7 +162,7 @@ td ul.errorlist li { margin: 0; }
 #footer { clear: both; padding: 10px; }
 
 /* header */
-#header { width: auto; height: auto; display: flex; justify-content: space-between; align-items: center; padding: 10px 40px; background: var(--header-bg); color: var(--header-color); overflow: hidden; }
+#header { width: auto; height: auto; display: flex; justify-content: space-between; align-items: center; padding: 10px 40px; background: var(--header-bg); color: var(--header-color); overflow: hidden; flex-shrink: 0; }
 #header a:link, #header a:visited, #logout-form button { color: var(--header-link-color); }
 #header a:focus, #header a:hover { text-decoration: underline; }
 #branding { display: flex; }
@@ -276,7 +277,7 @@ ul.actionlist li.deletelink::before { content: "\\2716"; color: var(--error-fg);
 #changelist .actions { padding: 10px; background: var(--body-bg); border-top: none; border-bottom: none; line-height: 1.5rem; color: var(--body-quiet-color); width: 100%; }
 #changelist .actions span.all, #changelist .actions span.action-counter, #changelist .actions span.clear, #changelist .actions span.question { font-size: .8125rem; margin: 0 .5em; }
 #changelist .actions:last-child { border-bottom: none; }
-#changelist .actions select { vertical-align: top; height: 1.5rem; color: var(--body-fg); border: 1px solid var(--border-color); border-radius: 4px; font-size: .875rem; padding: 0 0 0 4px; margin: 0; margin-left: 10px; }
+#changelist .actions select { vertical-align: top; height: 1.5rem; color: var(--body-fg); border: 1px solid var(--border-color); border-radius: 4px; font-size: .875rem; padding: 0 24px 0 4px; margin: 0; margin-left: 10px; }
 #changelist .actions .button { font-size: .8125rem; border: 1px solid var(--border-color); border-radius: 4px; background: var(--body-bg); box-shadow: 0 -15px 20px -10px rgba(0,0,0,.15) inset; cursor: pointer; height: 1.5rem; line-height: 1; padding: 4px 8px; margin: 0; color: var(--body-fg); }
 #changelist-form .results td, #changelist-form .results th { white-space: nowrap; }
 #changelist-form .results td.field-description, #changelist-form .results td.field-body { white-space: normal; }
@@ -320,8 +321,8 @@ body.popup .submit-row { overflow: auto; }
 .submit-row input, .submit-row a { margin: 0; }
 .submit-row input.default { text-transform: uppercase; }
 .submit-row a.deletelink { margin-left: auto; }
-.submit-row a.deletelink { display: block; background: var(--delete-button-bg); border-radius: 4px; padding: .625rem .9375rem; height: .9375rem; line-height: .9375rem; color: var(--button-fg); }
-.submit-row a.closelink { display: inline-block; background: var(--close-button-bg); border-radius: 4px; padding: 10px 15px; height: .9375rem; line-height: .9375rem; color: var(--button-fg); }
+.submit-row a.deletelink { display: block; background: var(--delete-button-bg); border-radius: 4px; padding: .625rem .9375rem; height: 2.1875rem; line-height: .9375rem; color: var(--button-fg); }
+.submit-row a.closelink { display: inline-block; background: var(--close-button-bg); border-radius: 4px; padding: .625rem .9375rem; height: 2.1875rem; line-height: .9375rem; color: var(--button-fg); }
 .submit-row a.deletelink:focus, .submit-row a.deletelink:hover, .submit-row a.deletelink:active { background: var(--delete-button-hover-bg); text-decoration: none; }
 .submit-row a.closelink:focus, .submit-row a.closelink:hover, .submit-row a.closelink:active { background: var(--close-button-hover-bg); text-decoration: none; }
 .vSelectMultipleField { vertical-align: top; }
@@ -337,6 +338,19 @@ fieldset .fieldBox { float: left; margin-right: 20px; }
 .selector { display: inline-flex; flex-direction: column; min-width: 20em; }
 .selector.stacked { min-width: 30em; }
 .selector select { width: 100%; }
+.select-search { position: relative; display: inline-block; vertical-align: middle; max-width: 100%; }
+.select-search > select { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.select-search-toggle { display: inline-flex; align-items: center; justify-content: space-between; gap: 8px; width: 20em; max-width: 100%; height: 1.875rem; margin: 2px 0; padding: 2px 28px 2px 8px; font-family: var(--font-family-primary); font-size: .8125rem; text-align: left; color: var(--body-fg); background-color: var(--body-bg); border: 1px solid var(--border-color); border-radius: 4px; cursor: pointer; }
+.select-search-toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select-search-toggle:focus { border-color: var(--body-quiet-color); outline: 2px solid var(--primary); outline-offset: 0; }
+.errors .select-search-toggle { border-color: var(--error-fg); }
+.select-search-panel { position: fixed; z-index: 1000; width: max-content; max-width: min(36em, calc(100vw - 8px)); padding: 6px; background: var(--body-bg); border: 1px solid var(--border-color); border-radius: 4px; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+.select-search-panel input[type=search] { display: block; width: 100%; margin: 0 0 6px; }
+.select-search-list { margin: 0; padding: 0; max-height: 16rem; overflow-y: auto; }
+.select-search-list li { list-style: none; padding: 5px 8px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .8125rem; line-height: 1.25rem; }
+.select-search-list li[aria-selected=true] { font-weight: bold; }
+.select-search-list li.active { background: var(--secondary); color: #fff; }
+.select-search-list li.select-search-note { color: var(--body-quiet-color); cursor: default; }
 .autocomplete-widget { display: inline-flex; flex-direction: column; gap: 4px; min-width: 20em; }
 .autocomplete-widget input[type=search] { width: 100%; }
 

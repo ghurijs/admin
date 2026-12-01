@@ -4,7 +4,6 @@ import type { Context } from 'hono'
 import { action } from './decorators'
 import { SUCCESS } from './messages'
 import type { ModelAdmin } from './options'
-import { DeleteConfirmationPage } from './templates/pages'
 import { capfirst, objectRepr } from './utils'
 
 /** "Delete selected <objects>" with a confirmation page (Django's `delete_selected`). */
@@ -36,9 +35,10 @@ export const deleteSelected = action(
       ['action', 'delete_selected'],
       ...objs.map((o): [string, string] => ['_selected_action', String(o.pk)]),
     ]
+    const { DeleteSelectedConfirmationPage } = ctx.theme
     return modelAdmin.adminSite.render(
       c,
-      <DeleteConfirmationPage
+      <DeleteSelectedConfirmationPage
         ctx={ctx}
         title={title}
         breadcrumbs={[

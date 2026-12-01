@@ -28,6 +28,7 @@ npm install @ghuri/admin@next
 - [Permissions](#permissions)
 - [Custom admin views](#custom-admin-views)
 - [Customizing the site](#customizing-the-site)
+- [Themes](#themes)
 - [Users and groups](#users-and-groups)
 - [URL names](#url-names)
 - [Assets, JavaScript and htmx](#assets-javascript-and-htmx)
@@ -433,6 +434,66 @@ Change the default site in place: `admin.site.siteHeader = 'Acme'`. Override `ha
 `getUrls()`, `index(c)`, `getAppList(c)` like Django. `@admin.register(Post, { site: staffSite })` registers
 on another site.
 
+## Themes
+
+The admin's look is an `AdminTheme`: every page and form fragment it renders (Hono JSX components) plus the files
+it serves under `<admin>/static/`. This is Ghuri's answer to overriding `admin/*.html` templates: a separate skin
+package supplies its own components and CSS without a `ModelAdmin` subclass.
+
+```tsx
+// app.tsx of a skin package, enabled by adding CompactThemeConfig to INSTALLED_APPS
+import { createTheme, type IndexPageProps, setAdminTheme } from '@ghuri/admin'
+import { AppConfig } from '@ghuri/core'
+import { COMPACT_CSS, INTER_WOFF2 } from './static'
+
+const CompactIndex = ({ ctx }: IndexPageProps) => {
+  const { Page, AppList } = ctx.theme          // compose through ctx.theme, not the default components
+  return (
+    <Page ctx={ctx} title={ctx.indexTitle}>
+      <AppList apps={ctx.availableApps} />
+    </Page>
+  )
+}
+
+export const compactTheme = createTheme({
+  name: 'compact',
+  IndexPage: CompactIndex,                     // everything else falls back to the default theme
+  static: { 'admin.css': COMPACT_CSS, 'fonts/inter.woff2': INTER_WOFF2 },   // null removes a default file
+})
+
+export class CompactThemeConfig extends AppConfig {
+  name = '@acme/admin-compact'
+  override label = 'compact_theme'
+  override ready() {
+    setAdminTheme(compactTheme)                // every AdminSite without a theme of its own
+  }
+}
+```
+
+Per site instead: `new AdminSite({ name: 'staff', theme: compactTheme })`, `class StaffSite extends AdminSite {
+theme = compactTheme }` or `admin.site.theme = { Page: MyPage }` (a partial theme is merged onto the default
+theme). `site.getTheme()` returns the theme a site renders with: its own `theme`, else the one installed with
+`setAdminTheme()`, else `defaultTheme` (the Django look).
+
+| Component | Renders | Props |
+|---|---|---|
+| `Page` | the full HTML page (head, header, breadcrumbs, nav sidebar, messages, content) | `PageProps` |
+| `Breadcrumbs`, `MessageList`, `AppList` | parts of the layout / index pages | `BreadcrumbsProps`, `MessageListProps`, `AppListProps` |
+| `IndexPage`, `AppIndexPage` | the home page, one app's models | `IndexPageProps`, `AppIndexPageProps` |
+| `LoginPage`, `LoggedOutPage` | login, logged out | `LoginPageProps`, `LoggedOutPageProps` |
+| `PasswordFormPage`, `PasswordChangeDonePage` | password change (also `UserAdmin`'s change-password form), done | `PasswordFormPageProps`, `PasswordChangeDonePageProps` |
+| `MessagePage`, `DatabaseErrorPage` | a titled page with free content, the changelist's database error | `MessagePageProps`, `DatabaseErrorPageProps` |
+| `ChangeListPage`, `ChangeFormPage`, `HistoryPage` | the ModelAdmin pages | `ChangeListPageProps`, `ChangeFormPageProps`, `HistoryPageProps` |
+| `DeleteConfirmationPage`, `DeleteSelectedConfirmationPage` | delete confirmations (the second defaults to the first with `bulk`) | `DeleteConfirmationPageProps` |
+| `Fieldset`, `InlineFormset`, `SubmitRow` | form fragments | `FieldsetProps`, `InlineFormsetProps`, `SubmitRowProps` |
+| `Widget`, `ErrorList` | one field's input (also `listEditable` cells), an error list | `WidgetProps`, `ErrorListProps` |
+| `AutocompleteResults` | the autocomplete endpoint's htmx fragment | `AutocompleteResultsProps` |
+
+Pages receive `ctx` (`AdminContext`: user, available apps, URLs, CSRF token, messages, `ctx.urls.static(name)`
+and `ctx.theme`). `CsrfInput` and `fieldId` are exported for skins. `createTheme(overrides, base)` extends another
+theme and throws `ImproperlyConfigured` for unknown component names. Theme files that differ from the default get a
+content hash in their URL (`?v=<version>-<hash>`), so long-lived caching stays safe.
+
 ## Users and groups
 
 When `auth` is installed, `UserAdmin` and `GroupAdmin` are registered on `admin.site` (unless you register
@@ -476,6 +537,8 @@ Primary keys in URLs are escaped with Django's `quote()` / `unquote()` (exported
   immutable` (URLs carry the version): Django-admin look, responsive, dark mode via `prefers-color-scheme`.
 - A small script, `<admin>/static/admin.js`: select-all and counter for actions, prepopulated slugs, inline
   "Add another", multi-select filtering, autocomplete picking, nav sidebar toggle/filter.
+- Searchable selects: single `<select>`s with more than 10 options inside a form (including newly added inline
+  rows) become a filterable dropdown; add `data-no-search` to a select to keep the native control.
 - htmx (for autocomplete) loads from jsDelivr by default. Self-host or disable it, and add your own assets,
   with `ADMIN_ASSETS`:
 

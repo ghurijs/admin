@@ -3,6 +3,7 @@ import type { RequestUser } from '@ghuri/core'
 import type { Context } from 'hono'
 import type { Child } from 'hono/jsx'
 import type { Message } from '../messages'
+import type { AdminTheme } from '../theme'
 
 export interface ModelEntry {
   model: unknown
@@ -50,6 +51,8 @@ export interface AdminContext {
   }
   assets: AdminAssets
   isPopup: boolean
+  /** The site's active theme: compose pages through it (`<ctx.theme.Page …>`). */
+  theme: AdminTheme
 }
 
 export interface Crumb {
@@ -75,11 +78,16 @@ export interface PageProps {
   extraHead?: Child
 }
 
+/** The hidden `csrfmiddlewaretoken` input every admin POST form needs. */
 export const CsrfInput = ({ token }: { token: string }) => (
   <input type="hidden" name="csrfmiddlewaretoken" value={token} />
 )
 
-export function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
+export interface BreadcrumbsProps {
+  crumbs: Crumb[]
+}
+
+export function Breadcrumbs({ crumbs }: BreadcrumbsProps) {
   return (
     <nav aria-label="Breadcrumbs">
       <div class="breadcrumbs">
@@ -94,7 +102,11 @@ export function Breadcrumbs({ crumbs }: { crumbs: Crumb[] }) {
   )
 }
 
-export function MessageList({ messages }: { messages: Message[] }) {
+export interface MessageListProps {
+  messages: Message[]
+}
+
+export function MessageList({ messages }: MessageListProps) {
   if (!messages.length) return null
   return (
     <ul class="messagelist">
@@ -134,18 +146,16 @@ function UserTools({ ctx }: { ctx: AdminContext }) {
   )
 }
 
-/** The app list (index page, app index, nav sidebar). */
-export function AppList({
-  apps,
-  showChangeLinks = true,
-  currentModel,
-  currentApp,
-}: {
+export interface AppListProps {
   apps: AppEntry[]
+  /** Show the "Change"/"View" column (hidden in the nav sidebar). */
   showChangeLinks?: boolean
   currentModel?: unknown
   currentApp?: string
-}) {
+}
+
+/** The app list (index page, app index, nav sidebar). */
+export function AppList({ apps, showChangeLinks = true, currentModel, currentApp }: AppListProps) {
   if (!apps.length) return <p>You don’t have permission to view or edit anything.</p>
   return (
     <>
@@ -211,6 +221,7 @@ export function AppList({
 }
 
 function NavSidebar({ ctx, currentModel }: { ctx: AdminContext; currentModel?: unknown }) {
+  const { AppList } = ctx.theme
   return (
     <>
       <button
@@ -236,6 +247,7 @@ function NavSidebar({ ctx, currentModel }: { ctx: AdminContext; currentModel?: u
 /** Full admin page. */
 export function Page(props: PageProps) {
   const { ctx } = props
+  const { Breadcrumbs, MessageList } = ctx.theme
   const heading = props.heading === undefined ? props.title : props.heading
   const withSidebar = props.navSidebar && ctx.isNavSidebarEnabled && ctx.hasPermission && !ctx.isPopup
   return (

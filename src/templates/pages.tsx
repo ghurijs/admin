@@ -1,8 +1,6 @@
 // Index, app index, login/logout, password change, delete confirmations and history pages.
 import type { Child } from 'hono/jsx'
-import { type AdminContext, AppList, type Crumb, CsrfInput, Page } from './base'
-import { Fieldset, type FieldsetView } from './changeform'
-import { ErrorList } from './widgets'
+import { type AdminContext, type Crumb, CsrfInput } from './base'
 
 export interface RecentAction {
   className: 'addlink' | 'changelink' | 'deletelink'
@@ -11,7 +9,14 @@ export interface RecentAction {
   contentType: string
 }
 
-export function IndexPage({ ctx, recent }: { ctx: AdminContext; recent: RecentAction[] }) {
+export interface IndexPageProps {
+  ctx: AdminContext
+  /** The current user's latest LogEntries ("Recent actions"). */
+  recent: RecentAction[]
+}
+
+export function IndexPage({ ctx, recent }: IndexPageProps) {
+  const { Page, AppList } = ctx.theme
   return (
     <Page ctx={ctx} title={ctx.indexTitle} bodyClass="dashboard" contentClass="colMS">
       <div id="content-main">
@@ -47,17 +52,15 @@ export function IndexPage({ ctx, recent }: { ctx: AdminContext; recent: RecentAc
   )
 }
 
-export function AppIndexPage({
-  ctx,
-  appLabel,
-  appName,
-  apps,
-}: {
+export interface AppIndexPageProps {
   ctx: AdminContext
   appLabel: string
   appName: string
   apps: AdminContext['availableApps']
-}) {
+}
+
+export function AppIndexPage({ ctx, appLabel, appName, apps }: AppIndexPageProps) {
+  const { Page, AppList } = ctx.theme
   return (
     <Page
       ctx={ctx}
@@ -85,6 +88,7 @@ export interface LoginPageProps {
 }
 
 export function LoginPage(p: LoginPageProps) {
+  const { Page, ErrorList } = p.ctx.theme
   return (
     <Page ctx={p.ctx} title="Log in" heading={null} bodyClass="login" hideUserTools contentClass="colM">
       {p.errors.length ? (
@@ -145,7 +149,13 @@ export function LoginPage(p: LoginPageProps) {
   )
 }
 
-export function LoggedOutPage({ ctx, loginUrl }: { ctx: AdminContext; loginUrl: string }) {
+export interface LoggedOutPageProps {
+  ctx: AdminContext
+  loginUrl: string
+}
+
+export function LoggedOutPage({ ctx, loginUrl }: LoggedOutPageProps) {
+  const { Page } = ctx.theme
   return (
     <Page ctx={ctx} title="Logged out" heading={null} breadcrumbs={[{ label: 'Home', url: ctx.urls.index }]}>
       <p>Thanks for spending some quality time with the web site today.</p>
@@ -156,19 +166,28 @@ export function LoggedOutPage({ ctx, loginUrl }: { ctx: AdminContext; loginUrl: 
   )
 }
 
-export interface PasswordFormProps {
+export interface PasswordFormField {
+  name: string
+  label: string
+  errors: string[]
+  help?: Child
+  autocomplete: string
+}
+
+export interface PasswordFormPageProps {
   ctx: AdminContext
   title: string
   breadcrumbs: Crumb[]
   action: string
   intro: Child
-  fields: Array<{ name: string; label: string; errors: string[]; help?: Child; autocomplete: string }>
+  fields: PasswordFormField[]
   nonFieldErrors: string[]
   submitLabel: string
   bodyClass?: string
 }
 
-export function PasswordFormPage(p: PasswordFormProps) {
+export function PasswordFormPage(p: PasswordFormPageProps) {
+  const { Page, ErrorList } = p.ctx.theme
   const errorCount = p.nonFieldErrors.length + p.fields.reduce((n, f) => n + (f.errors.length ? 1 : 0), 0)
   return (
     <Page ctx={p.ctx} title={p.title} breadcrumbs={p.breadcrumbs} bodyClass={p.bodyClass}>
@@ -213,21 +232,85 @@ export function PasswordFormPage(p: PasswordFormProps) {
   )
 }
 
-export function MessagePage({
-  ctx,
-  title,
-  breadcrumbs,
-  children,
-}: {
+export interface MessagePageProps {
   ctx: AdminContext
   title: string
   breadcrumbs: Crumb[]
   children?: Child
-}) {
+}
+
+export function MessagePage({ ctx, title, breadcrumbs, children }: MessagePageProps) {
+  const { Page } = ctx.theme
   return (
     <Page ctx={ctx} title={title} breadcrumbs={breadcrumbs}>
       {children}
     </Page>
+  )
+}
+
+export interface PasswordChangeDonePageProps {
+  ctx: AdminContext
+}
+
+export function PasswordChangeDonePage({ ctx }: PasswordChangeDonePageProps) {
+  const { MessagePage } = ctx.theme
+  return (
+    <MessagePage
+      ctx={ctx}
+      title="Password change successful"
+      breadcrumbs={[{ label: 'Home', url: ctx.urls.index }, { label: 'Password change' }]}
+    >
+      <p>Your password was changed.</p>
+    </MessagePage>
+  )
+}
+
+export interface DatabaseErrorPageProps {
+  ctx: AdminContext
+}
+
+export function DatabaseErrorPage({ ctx }: DatabaseErrorPageProps) {
+  const { MessagePage } = ctx.theme
+  return (
+    <MessagePage ctx={ctx} title="Database error" breadcrumbs={[{ label: 'Home', url: ctx.urls.index }]}>
+      <p>
+        Something’s wrong with your database installation. Make sure the appropriate database tables have been
+        created, and make sure the database is readable by the appropriate user.
+      </p>
+    </MessagePage>
+  )
+}
+
+export interface AutocompleteResult {
+  id: string
+  text: string
+}
+
+/** No `ctx`: building it would consume the request's flash messages. */
+export interface AutocompleteResultsProps {
+  results: AutocompleteResult[]
+  /** 1-based page of results. */
+  page: number
+  /** Whether a further page exists. */
+  more: boolean
+}
+
+/** The autocomplete endpoint's HTML fragment (requests sent by htmx). */
+export function AutocompleteResults({ results }: AutocompleteResultsProps) {
+  return (
+    <ul class="autocomplete-list">
+      {results.length ? (
+        results.map((r) => (
+          <li>
+            <a href="#" data-autocomplete-id={r.id}>
+              {r.text}
+            </a>
+          </li>
+        ))
+      ) : (
+        <li class="quiet">No results found</li>
+      )}
+    </ul>
   )
 }
 
@@ -251,7 +334,7 @@ export function NestedList({ items }: { items: DeletedTree }) {
   )
 }
 
-export interface DeleteConfirmationProps {
+export interface DeleteConfirmationPageProps {
   ctx: AdminContext
   title: string
   breadcrumbs: Crumb[]
@@ -270,7 +353,8 @@ export interface DeleteConfirmationProps {
   currentModel?: unknown
 }
 
-export function DeleteConfirmationPage(p: DeleteConfirmationProps) {
+export function DeleteConfirmationPage(p: DeleteConfirmationPageProps) {
+  const { Page } = p.ctx.theme
   const what = p.bulk ? `the selected ${p.objectName}` : `the ${p.objectName} “${p.objectRepr}”`
   let body: Child
   if (p.permsLacking.length) {
@@ -354,11 +438,27 @@ export function DeleteConfirmationPage(p: DeleteConfirmationProps) {
   )
 }
 
+/** Django's `delete_selected_confirmation.html`: by default the delete page in bulk mode. */
+export function DeleteSelectedConfirmationPage(p: DeleteConfirmationPageProps) {
+  const { DeleteConfirmationPage } = p.ctx.theme
+  return <DeleteConfirmationPage {...p} bulk />
+}
+
 export interface HistoryEntry {
   time: string
   isoTime: string
   user: string
   message: string
+}
+
+export interface HistoryPageProps {
+  ctx: AdminContext
+  title: string
+  subtitle: string
+  breadcrumbs: Crumb[]
+  bodyClass: string
+  entries: HistoryEntry[]
+  currentModel?: unknown
 }
 
 export function HistoryPage({
@@ -369,15 +469,8 @@ export function HistoryPage({
   bodyClass,
   entries,
   currentModel,
-}: {
-  ctx: AdminContext
-  title: string
-  subtitle: string
-  breadcrumbs: Crumb[]
-  bodyClass: string
-  entries: HistoryEntry[]
-  currentModel?: unknown
-}) {
+}: HistoryPageProps) {
+  const { Page } = ctx.theme
   return (
     <Page
       ctx={ctx}
@@ -417,15 +510,5 @@ export function HistoryPage({
         </div>
       </div>
     </Page>
-  )
-}
-
-export function ReadonlyFieldsets({ fieldsets }: { fieldsets: FieldsetView[] }) {
-  return (
-    <>
-      {fieldsets.map((fs) => (
-        <Fieldset fs={fs} />
-      ))}
-    </>
   )
 }

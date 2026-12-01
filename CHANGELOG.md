@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Admin themes: everything the admin renders is resolved through an `AdminTheme` (`Page`, the site and ModelAdmin
+  pages, `Fieldset`, `InlineFormset`, `SubmitRow`, `Widget`, `ErrorList`, … plus the static files served at
+  `<admin>/static/`), so a separate package can replace the look. `AdminSite.theme` / the `theme` option /
+  `getTheme()`, `setAdminTheme()` / `getAdminTheme()` for every site, `createTheme()`, `defaultTheme`, and the prop
+  types of every themable component are exported. `AdminContext` gains `theme`. The default theme renders the same
+  HTML as before.
+- Static files are routed with `<path:path>`, so theme files may live in subdirectories (`fonts/x.woff2`).
+- Added: searchable selects. `admin.js` turns single `<select>`s with more than 10 options inside a form
+  (inline rows added later included) into a filterable dropdown (`select-search*` classes); opt out with
+  `data-no-search`.
+- Fixed: the header no longer shrinks on tall pages (`flex-shrink: 0`), and the submit row's "Delete" / "Close"
+  links are tall enough for their label under `box-sizing: border-box`.
+- Fixed: single selects draw their own arrow, 9px inside the right edge with room for it, in place of the browser's
+  arrow that sat against the rounded corner; searchable selects use the same arrow.
 - `@display` / `@action` also work as legacy decorators compiled by Babel with decorator metadata (jiti — the `ghuri` CLI's loader).
 - Function actions take a `name` option; anonymous (arrow) functions fall back to a slug of the description instead of the shared name `action`.
 

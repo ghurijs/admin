@@ -39,19 +39,18 @@ import { deleteSelected } from './actions'
 import { consumeMessages } from './messages'
 import { LogEntry } from './models'
 import { type ActionFunction, ModelAdmin } from './options'
-import { ADMIN_CSS } from './static/css'
-import { ADMIN_JS } from './static/js'
 import type { AdminAssets, AdminContext, AppEntry } from './templates/base'
-import { Page } from './templates/base'
+import type { RecentAction } from './templates/pages'
 import {
-  AppIndexPage,
-  IndexPage,
-  LoggedOutPage,
-  LoginPage,
-  MessagePage,
-  PasswordFormPage,
-  type RecentAction,
-} from './templates/pages'
+  type AdminTheme,
+  type AdminThemeOverrides,
+  defaultTheme,
+  getAdminTheme,
+  resolveTheme,
+  staticBody,
+  staticContentType,
+  staticHash,
+} from './theme'
 import { capfirst, escapeRegExp, objectRepr, quote } from './utils'
 
 export const VERSION = '0.1.0-alpha.0'
@@ -86,6 +85,8 @@ export interface AdminSiteOptions {
   siteUrl?: string | null
   emptyValueDisplay?: string
   enableNavSidebar?: boolean
+  /** This site's theme (a full theme or overrides of the default theme); default: the installed theme. */
+  theme?: AdminTheme | AdminThemeOverrides | null
 }
 
 interface Registration {
@@ -97,17 +98,6 @@ interface Registration {
 type View = (c: Context) => Promise<Response> | Response
 
 const NEVER_CACHE = 'max-age=0, no-cache, no-store, must-revalidate, private'
-
-function hashString(s: string): string {
-  let h = 5381
-  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0
-  return (h >>> 0).toString(36)
-}
-
-const ASSET_ETAGS = {
-  'admin.css': `"${VERSION}-${hashString(ADMIN_CSS)}"`,
-  'admin.js': `"${VERSION}-${hashString(ADMIN_JS)}"`,
-}
 
 /**
  * An admin site: a registry of ModelAdmins plus the index, login, logout and password pages.
@@ -123,6 +113,11 @@ export class AdminSite {
   enableNavSidebar = true
   /** Catch-all view at the end of the URLs (redirects anonymous users to the login page). */
   finalCatchAll = true
+  /**
+   * The site's look: a full `AdminTheme` or a partial one (overrides of the default theme).
+   * `null` (default) uses the theme installed with `setAdminTheme()`, else the default Django-look theme.
+   */
+  theme: AdminTheme | AdminThemeOverrides | null = null
 
   private readonly _registry = new Map<ModelClass, Registration>()
   private readonly _actions = new Map<string, ActionFunction>([
@@ -285,8 +280,16 @@ export class AdminSite {
     }
   }
 
+  /** The theme pages render with (Django's template engine lookup): `theme`, else the installed one. */
+  getTheme(): AdminTheme {
+    return this.theme ? resolveTheme(this.theme) : getAdminTheme()
+  }
+
+  /** URL of a theme static file; the query string busts caches when the file changes. */
   staticUrl(name: string): string {
-    return `${this.reverse('static', { path: name })}?v=${VERSION}`
+    const file = this.getTheme().static[name]
+    const builtin = file === undefined || file === defaultTheme.static[name]
+    return `${this.reverse('static', { path: name })}?v=${VERSION}${builtin ? '' : `-${staticHash(file)}`}`
   }
 
   /** URL patterns (Django's `get_urls`). Override to add site-level views. */
@@ -319,7 +322,7 @@ export class AdminSite {
         wrap((c) => this.autocompleteView(c)),
         { name: 'autocomplete' },
       ),
-      path('static/<str:path>', (c) => this.staticView(c), { name: 'static' }),
+      path('static/<path:path>', (c) => this.staticView(c), { name: 'static' }),
     ]
     const labels = new Set<string>()
     for (const [model, ma] of this.registry) {
@@ -468,6 +471,7 @@ export class AdminSite {
       },
       assets: this.assets(),
       isPopup: false,
+      theme: this.getTheme(),
     }
   }
 
@@ -479,14 +483,8 @@ export class AdminSite {
   }
 
   databaseErrorPage(ctx: AdminContext): Child {
-    return (
-      <MessagePage ctx={ctx} title="Database error" breadcrumbs={[{ label: 'Home', url: ctx.urls.index }]}>
-        <p>
-          Something’s wrong with your database installation. Make sure the appropriate database tables have
-          been created, and make sure the database is readable by the appropriate user.
-        </p>
-      </MessagePage>
-    )
+    const { DatabaseErrorPage } = ctx.theme
+    return <DatabaseErrorPage ctx={ctx} />
   }
 
   // ---- views ----------------------------------------------------------------------------------
@@ -526,6 +524,7 @@ export class AdminSite {
         contentType: ctName,
       })
     }
+    const { IndexPage } = ctx.theme
     return this.render(c, <IndexPage ctx={ctx} recent={recent} />)
   }
 
@@ -535,6 +534,7 @@ export class AdminSite {
     const list = await this.getAppList(c, appLabel)
     if (!list.length) throw new Http404('The requested admin page does not exist.')
     const ctx = await this.eachContext(c)
+    const { AppIndexPage } = ctx.theme
     return this.render(c, <AppIndexPage ctx={ctx} appLabel={appLabel} appName={list[0].name} apps={list} />)
   }
 
@@ -588,6 +588,7 @@ export class AdminSite {
     const userModel = getUserModel() as any
     const usernameField = userModel.USERNAME_FIELD ?? 'username'
     const label = capfirst(userModel._meta?.getForwardField?.(usernameField)?.verboseName ?? 'username')
+    const { LoginPage } = ctx.theme
     return this.render(
       c,
       <LoginPage
@@ -611,6 +612,7 @@ export class AdminSite {
     }
     await authLogout(c)
     const ctx = await this.eachContext(c)
+    const { LoggedOutPage } = ctx.theme
     return this.render(c, <LoggedOutPage ctx={ctx} loginUrl={this.reverse('index')} />)
   }
 
@@ -647,6 +649,7 @@ export class AdminSite {
     }
     const ctx = await this.eachContext(c)
     const help = passwordValidatorsHelpTexts()
+    const { PasswordFormPage } = ctx.theme
     return this.render(
       c,
       <PasswordFormPage
@@ -691,16 +694,8 @@ export class AdminSite {
 
   async passwordChangeDone(c: Context): Promise<Response> {
     const ctx = await this.eachContext(c)
-    return this.render(
-      c,
-      <MessagePage
-        ctx={ctx}
-        title="Password change successful"
-        breadcrumbs={[{ label: 'Home', url: ctx.urls.index }, { label: 'Password change' }]}
-      >
-        <p>Your password was changed.</p>
-      </MessagePage>,
-    )
+    const { PasswordChangeDonePage } = ctx.theme
+    return this.render(c, <PasswordChangeDonePage ctx={ctx} />)
   }
 
   /**
@@ -749,22 +744,8 @@ export class AdminSite {
       text: objectRepr(o),
     }))
     if (c.req.header('hx-request')) {
-      return this.render(
-        c,
-        <ul class="autocomplete-list">
-          {results.length ? (
-            results.map((r) => (
-              <li>
-                <a href="#" data-autocomplete-id={r.id}>
-                  {r.text}
-                </a>
-              </li>
-            ))
-          ) : (
-            <li class="quiet">No results found</li>
-          )}
-        </ul>,
-      )
+      const { AutocompleteResults } = this.getTheme()
+      return this.render(c, <AutocompleteResults results={results} page={page} more={more} />)
     }
     return json(c, { results, pagination: { more } })
   }
@@ -779,19 +760,21 @@ export class AdminSite {
     return false
   }
 
-  /** Serves `admin.css` / `admin.js` (long cache; URLs carry the version). */
+  /** Serves the theme's static files (`admin.css` / `admin.js` by default; long cache, URLs carry the version). */
   staticView(c: Context): Response {
-    const name = String(kwargs(c).path) as keyof typeof ASSET_ETAGS
-    const body = name === 'admin.css' ? ADMIN_CSS : name === 'admin.js' ? ADMIN_JS : null
-    if (body === null) throw new Http404()
-    const etag = ASSET_ETAGS[name]
+    const name = String(kwargs(c).path)
+    const files = this.getTheme().static
+    const file = Object.hasOwn(files, name) ? files[name] : undefined
+    if (file === undefined) throw new Http404()
+    const body = staticBody(file)
+    const etag = `"${VERSION}-${staticHash(file)}"`
     const headers = {
-      'Content-Type': name.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8',
+      'Content-Type': staticContentType(name, file),
       'Cache-Control': 'public, max-age=31536000, immutable',
       ETag: etag,
     }
     if (c.req.header('if-none-match') === etag) return new Response(null, { status: 304, headers })
-    return new Response(c.req.method === 'HEAD' ? null : body, { headers })
+    return new Response(c.req.method === 'HEAD' ? null : (body as BodyInit), { headers })
   }
 
   /** Unknown admin URLs: append slash, send anonymous users to the login page, else 404. */
@@ -820,6 +803,7 @@ export class AdminSite {
     opts: { breadcrumbs?: Array<{ label: string; url?: string | null }> } = {},
   ): Promise<Response> {
     const ctx = await this.eachContext(c)
+    const { Page } = ctx.theme
     return this.render(
       c,
       <Page

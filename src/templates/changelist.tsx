@@ -3,8 +3,7 @@ import type { Child } from 'hono/jsx'
 import type { ChangeList } from '../changelist'
 import { ALL_VAR, PAGE_VAR, SEARCH_VAR } from '../changelist'
 import type { FilterChoice } from '../filters'
-import { type AdminContext, type Crumb, CsrfInput, Page } from './base'
-import { ErrorList } from './widgets'
+import { type AdminContext, type Crumb, CsrfInput } from './base'
 
 export interface ResultHeader {
   text: string
@@ -33,6 +32,11 @@ export interface ResultRow {
   hidden?: Child
 }
 
+export interface ChangeListFilterView {
+  title: string
+  choices: FilterChoice[]
+}
+
 export interface DateHierarchyView {
   back?: { link: string; title: string }
   choices: Array<{ link: string; title: string }>
@@ -57,7 +61,7 @@ export interface ChangeListPageProps {
   hasSearch: boolean
   searchHelpText: string | null
   dateHierarchy: DateHierarchyView | null
-  filters: Array<{ title: string; choices: FilterChoice[] }>
+  filters: ChangeListFilterView[]
   listEditable: { management: Record<string, string>; errors: number } | null
   currentModel: unknown
   bodyClass: string
@@ -174,6 +178,7 @@ function Actions({ props, index }: { props: ChangeListPageProps; index: number }
 
 function ResultsTable({ props }: { props: ChangeListPageProps }) {
   if (!props.rows.length && !props.headers.length) return null
+  const { ErrorList } = props.ctx.theme
   return (
     <div class="results">
       <table id="result_list">
@@ -331,6 +336,7 @@ function FilterSidebar({ props }: { props: ChangeListPageProps }) {
 
 export function ChangeListPage(props: ChangeListPageProps) {
   const { ctx, cl } = props
+  const { Page } = ctx.theme
   const hasFilters = props.filters.length > 0
   const formEnctype = props.listEditable ? 'multipart/form-data' : undefined
   return (
