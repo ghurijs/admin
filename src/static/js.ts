@@ -321,6 +321,21 @@ export const ADMIN_JS = `
     }
   });
 
+  // ---- single-object actions with "confirm": ask, then tell the server it was confirmed ------------
+  function initConfirmButtons() {
+    document.addEventListener('click', function (e) {
+      var button = e.target.closest && e.target.closest('button[data-confirm]');
+      if (!button) return;
+      if (!window.confirm(button.getAttribute('data-confirm'))) { e.preventDefault(); return; }
+      var form = button.form;
+      if (!form) return;
+      var flag = document.createElement('input');
+      flag.type = 'hidden'; flag.name = '_confirmed'; flag.value = '1';
+      form.appendChild(flag);
+      setTimeout(function () { flag.remove(); }, 0);
+    });
+  }
+
   // ---- nav sidebar --------------------------------------------------------------------------------
   function initNavSidebar() {
     var toggle = document.getElementById('toggle-nav-sidebar');
@@ -353,7 +368,7 @@ export const ADMIN_JS = `
 
   function init() {
     initActions(); initPrepopulated(document); initInlines(); initSelectFilters(); initAutocomplete(document);
-    initSearchableSelects(document); initRelatedLinks(document);
+    initSearchableSelects(document); initRelatedLinks(document); initConfirmButtons();
     initNavSidebar(); initCancelLinks();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

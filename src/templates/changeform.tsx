@@ -1,6 +1,7 @@
 // Add / change form page (Django's admin/change_form.html, fieldset.html, edit_inline/*).
 import type { Child } from 'hono/jsx'
 import type { FormField, ModelForm } from '../forms'
+import type { ObjectAction } from '../options'
 import { type AdminContext, type Crumb, CsrfInput } from './base'
 import { FieldWidget, fieldId } from './widgets'
 
@@ -67,6 +68,8 @@ export interface SubmitRowView {
   showSaveAndContinue: boolean
   deleteUrl: string | null
   closeUrl: string | null
+  /** Submit-line actions (`actionsSubmitLine`): buttons named `_submit_action` that save, then run the action. */
+  actions?: ObjectAction[]
 }
 
 export interface ChangeFormPageProps {
@@ -90,6 +93,8 @@ export interface ChangeFormPageProps {
   viewOnSiteUrl: string | null
   objectToolsExtra?: Child
   readonlyView: boolean
+  /** Detail actions (`actionsDetail`) the user may run on this object (none on the add page). */
+  detailActions?: ObjectAction[]
 }
 
 function Label({ f }: { f: Extract<AdminFieldView, { kind: 'field' }> }) {
@@ -491,6 +496,17 @@ export function SubmitRow({ row }: SubmitRowProps) {
       {row.showSaveAndContinue ? (
         <input type="submit" value="Save and continue editing" name="_continue" />
       ) : null}
+      {(row.actions ?? []).map((a) => (
+        <button
+          type="submit"
+          name="_submit_action"
+          value={a.name}
+          class={a.primary ? 'button default' : 'button'}
+          data-confirm={a.confirm ?? undefined}
+        >
+          {a.description}
+        </button>
+      ))}
       {row.closeUrl ? (
         <a href={row.closeUrl} class="closelink">
           Close
@@ -508,7 +524,8 @@ export function SubmitRow({ row }: SubmitRowProps) {
 export function ChangeFormPage(props: ChangeFormPageProps) {
   const { ctx } = props
   const { Page, ErrorList, Fieldset, InlineFormset, SubmitRow } = ctx.theme
-  const hasTools = props.historyUrl || props.viewOnSiteUrl || props.objectToolsExtra
+  const detailActions = props.detailActions ?? []
+  const hasTools = props.historyUrl || props.viewOnSiteUrl || props.objectToolsExtra || detailActions.length
   return (
     <Page
       ctx={ctx}
@@ -522,6 +539,20 @@ export function ChangeFormPage(props: ChangeFormPageProps) {
       <div id="content-main">
         {hasTools ? (
           <ul class="object-tools">
+            {detailActions.map((a) => (
+              <li>
+                <form method="post" action={a.url ?? ''} class="object-action">
+                  <CsrfInput token={ctx.csrfToken} />
+                  <button
+                    type="submit"
+                    class={`object-action-button${a.primary ? ' default' : ''}`}
+                    data-confirm={a.confirm ?? undefined}
+                  >
+                    {a.description}
+                  </button>
+                </form>
+              </li>
+            ))}
             {props.objectToolsExtra}
             {props.historyUrl ? (
               <li>

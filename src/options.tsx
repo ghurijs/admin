@@ -1,6 +1,15 @@
 // ModelAdmin and inlines (Django's django.contrib.admin.options).
 import { ContentType } from '@ghuri/auth'
-import { getUser, kwargs, PermissionDenied, path, type UrlEntry, type UrlPatterns } from '@ghuri/core'
+import {
+  getUser,
+  Http404,
+  ImproperlyConfigured,
+  kwargs,
+  PermissionDenied,
+  path,
+  type UrlEntry,
+  type UrlPatterns,
+} from '@ghuri/core'
 import {
   type BaseModel,
   type Field,
@@ -46,7 +55,7 @@ import {
   type ModelFormOptions,
   type WidgetType,
 } from './forms'
-import { addMessage, type MessageLevel, SUCCESS, WARNING } from './messages'
+import { addMessage, type MessageLevel, messagesAdded, SUCCESS, WARNING } from './messages'
 import { ADDITION, CHANGE, type ChangeMessageEntry, DELETION, LogEntry } from './models'
 import {
   DisallowedModelAdminToField,
@@ -119,6 +128,44 @@ export interface ResolvedAction {
   run: (c: Context, queryset: QuerySet<any>) => ReturnType<ActionFunction>
   permissions?: string[]
 }
+
+/**
+ * A row / detail action (django-unfold's `actions_row` / `actions_detail`): runs on one object, given its pk
+ * (unquoted). Return a Response, or nothing to go back to the page it was started from.
+ */
+export type ObjectActionFunction = (
+  modelAdmin: ModelAdmin<any>,
+  c: Context,
+  objectId: string,
+) => unknown /* Response | void | Promise<Response | void> */
+
+/** A submit-line action (unfold's `actions_submit_line`): runs on the object after the form saved it. */
+export type SubmitLineActionFunction = (
+  modelAdmin: ModelAdmin<any>,
+  c: Context,
+  obj: any,
+) => unknown /* Response | void | Promise<Response | void> */
+
+/** A single-object action as handed to themes. */
+export interface ObjectAction {
+  name: string
+  description: string
+  /** Where to POST (with the CSRF token) to run it; null for submit-line actions (a submit button named `_submit_action`). */
+  url: string | null
+  /** Question to ask before running, or null. */
+  confirm: string | null
+  primary: boolean
+  icon: string | null
+}
+
+/** An `ObjectAction` with its implementation. */
+export interface ResolvedObjectAction extends Omit<ObjectAction, 'url'> {
+  run: (c: Context, target: any) => unknown
+  permissions?: string[]
+}
+
+/** Field of the submit-line action button. */
+export const SUBMIT_ACTION_VAR = '_submit_action'
 
 export type FormfieldOverrides = Record<
   string,
@@ -567,6 +614,12 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
   actionsOnTop = true
   actionsOnBottom = false
   actionsSelectionCounter = true
+  /** Actions offered on each changelist row (django-unfold's `actions_row`): method names or `action()` functions. */
+  actionsRow: Array<ObjectActionFunction | string> = []
+  /** Actions offered on the change page (unfold's `actions_detail`). */
+  actionsDetail: Array<ObjectActionFunction | string> = []
+  /** Extra buttons in the submit row that save, then run the action (unfold's `actions_submit_line`). */
+  actionsSubmitLine: Array<SubmitLineActionFunction | string> = []
 
   // ---- URLs ------------------------------------------------------------------------------------
 
@@ -602,6 +655,11 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
         {
           name: `${info}_delete`,
         },
+      ),
+      path(
+        '<str:object_id>/actions/<str:action>/',
+        wrap((c) => this.objectActionView(c, kwargs(c).object_id, kwargs(c).action)),
+        { name: `${info}_action` },
       ),
       path(
         '<str:object_id>/change/',
@@ -963,6 +1021,174 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
     return [...actions.values()].map((a) => [a.name, formatDescription(a.description, this.model)])
   }
 
+  /** Resolve a single-object action spec (a method name or an `action()` function). */
+  getObjectAction(
+    spec: ObjectActionFunction | SubmitLineActionFunction | string,
+  ): ResolvedObjectAction | null {
+    let fn: (...args: any[]) => unknown
+    let name: string
+    let run: (c: Context, target: any) => unknown
+    if (typeof spec === 'function') {
+      fn = spec
+      const opts = getActionOptions(spec)
+      name = opts?.name || spec.name || actionSlug(opts?.description) || 'action'
+      run = (c, target) => spec(this, c, target)
+    } else {
+      const method = (this as any)[spec]
+      if (typeof method !== 'function') return null
+      fn = method
+      name = getActionOptions(method)?.name || spec
+      run = (c, target) => method.call(this, c, target)
+    }
+    const opts = getActionOptions(fn)
+    const description = opts?.description ?? capfirst(humanize(name))
+    return {
+      name,
+      description,
+      confirm:
+        opts?.confirm === true
+          ? `Are you sure you want to run “${description}”?`
+          : typeof opts?.confirm === 'string' && opts.confirm
+            ? opts.confirm
+            : null,
+      primary: !!opts?.primary,
+      icon: opts?.icon ?? null,
+      run,
+      permissions: opts?.permissions,
+    }
+  }
+
+  /**
+   * The single-object actions of one kind the user may run on `obj` (`permissions` checked with
+   * `has<P>Permission(c, obj)`, like bulk actions).
+   */
+  async getObjectActions(
+    c: Context,
+    kind: 'row' | 'detail' | 'submitLine',
+    obj: M | null,
+  ): Promise<ResolvedObjectAction[]> {
+    const specs =
+      kind === 'row' ? this.actionsRow : kind === 'detail' ? this.actionsDetail : this.actionsSubmitLine
+    const out: ResolvedObjectAction[] = []
+    for (const spec of specs ?? []) {
+      const a = this.getObjectAction(spec)
+      if (!a) {
+        throw new ImproperlyConfigured(
+          `${this.constructor.name}.actions${kind === 'row' ? 'Row' : kind === 'detail' ? 'Detail' : 'SubmitLine'} refers to '${String(spec)}', which is not a method of ${this.constructor.name}.`,
+        )
+      }
+      if (!(await this.hasActionPermissions(c, a.name, a.permissions, obj))) continue
+      if (!out.some((x) => x.name === a.name)) out.push(a)
+    }
+    return out
+  }
+
+  private async hasActionPermissions(
+    c: Context,
+    name: string,
+    permissions: string[] | undefined,
+    obj: M | null,
+  ): Promise<boolean> {
+    if (!permissions?.length) return true
+    for (const p of permissions) {
+      const check = (this as any)[`has${capfirst(p)}Permission`]
+      if (typeof check !== 'function') {
+        throw new Error(
+          `${this.constructor.name} must define a has${capfirst(p)}Permission() method for the ${name} action.`,
+        )
+      }
+      if (await check.call(this, c, obj ?? undefined)) return true
+    }
+    return false
+  }
+
+  /** `ObjectAction`s (with their POST URLs) for themes. */
+  protected objectActionViews(
+    actions: ResolvedObjectAction[],
+    obj: M | null,
+    from: 'row' | 'detail' | null,
+    preserved: string,
+  ): ObjectAction[] {
+    return actions.map(({ name, description, confirm, primary, icon }) => ({
+      name,
+      description,
+      confirm,
+      primary,
+      icon,
+      url:
+        obj && from
+          ? `${this.adminSite.reverse(`${this.urlInfo}_action`, { object_id: quote(obj.pk), action: name })}?${new URLSearchParams(
+              { _from: from, ...(preserved ? { _changelist_filters: preserved } : {}) },
+            )}`
+          : null,
+    }))
+  }
+
+  /** POST `<id>/actions/<name>/`: run a row or detail action on one object. */
+  async objectActionView(c: Context, objectIdRaw: string, actionName: string): Promise<Response> {
+    if (c.req.method !== 'POST') {
+      return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'POST' } })
+    }
+    const objectId = unquote(objectIdRaw)
+    const obj = await this.getObject(c, objectId)
+    if (!obj) return this.notFoundRedirect(c, objectId)
+    if (!(await this.hasViewOrChangePermission(c, obj))) throw new PermissionDenied()
+    const url = new URL(c.req.url)
+    const from = url.searchParams.get('_from') === 'detail' ? 'detail' : 'row'
+    const known = [...this.actionsRow, ...this.actionsDetail].some(
+      (spec) => this.getObjectAction(spec)?.name === actionName,
+    )
+    if (!known) throw new Http404(`Unknown action “${actionName}”.`)
+    const available = [
+      ...(await this.getObjectActions(c, 'row', obj)),
+      ...(await this.getObjectActions(c, 'detail', obj)),
+    ]
+    const action = available.find((a) => a.name === actionName)
+    if (!action) throw new PermissionDenied()
+    const preserved = this.getPreservedFilters(c)
+    const back =
+      from === 'detail'
+        ? this.addPreservedFilters(this.url('change', obj), preserved)
+        : this.addPreservedFilters(this.url('changelist'), preserved, true)
+    const data = await readFormData(c)
+    if (action.confirm && String(data.get('_confirmed') ?? '') !== '1') {
+      const ctx = await this.adminSite.eachContext(c)
+      const { ActionConfirmationPage } = ctx.theme
+      return this.adminSite.render(
+        c,
+        <ActionConfirmationPage
+          ctx={ctx}
+          title="Are you sure?"
+          breadcrumbs={
+            await this.breadcrumbs(c, [
+              { label: objectRepr(obj), url: this.addPreservedFilters(this.url('change', obj), preserved) },
+              { label: action.description },
+            ])
+          }
+          bodyClass={this.bodyClass('action-confirmation')}
+          action={this.objectActionViews([action], obj, from, preserved)[0]}
+          objectName={this.opts.verboseName}
+          objectRepr={objectRepr(obj)}
+          formAction={`${url.pathname}${url.search}`}
+          hidden={[['_confirmed', '1']]}
+          cancelUrl={back}
+          currentModel={this.model}
+        />,
+      )
+    }
+    const before = messagesAdded(c)
+    const res = await action.run(c, objectId)
+    if (res instanceof Response) return res
+    if (messagesAdded(c) === before) {
+      await this.messageUser(
+        c,
+        `“${action.description}” was run on the ${this.opts.verboseName} “${objectRepr(obj)}”.`,
+        SUCCESS,
+      )
+    }
+    return c.redirect(back, 302)
+  }
+
   /** Run the action posted from the changelist (Django's `response_action`). */
   async responseAction(c: Context, data: FormDataLike, queryset: QuerySet<M>): Promise<Response | null> {
     const index = Number.parseInt(String(data.get('index') ?? '0'), 10) || 0
@@ -1109,6 +1335,23 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
     return this.postSaveRedirect(c, this.getPreservedFilters(c))
   }
 
+  /** After saving with a submit-line action button: run the action, then stay on the object (unfold). */
+  protected async responseSubmitLineAction(
+    c: Context,
+    obj: M,
+    action: ResolvedObjectAction,
+    add: boolean,
+  ): Promise<Response> {
+    await this.messageUser(
+      c,
+      `The ${this.opts.verboseName} “${objectRepr(obj)}” was ${add ? 'added' : 'changed'} successfully.`,
+      SUCCESS,
+    )
+    const res = await action.run(c, obj)
+    if (res instanceof Response) return res
+    return c.redirect(this.addPreservedFilters(this.url('change', obj), this.getPreservedFilters(c)), 302)
+  }
+
   /** The `_to_field` value of `obj` reported to a popup's opener (the pk when no `_to_field` was given). */
   protected popupValue(c: Context, obj: M, data?: FormDataLike): string {
     const toField = requestToField(c, data)
@@ -1242,6 +1485,18 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
 
     const ctx = await this.adminSite.eachContext(c)
     const { headers, rows } = await this.buildResults(c, cl, listEditableForms)
+    if (this.actionsRow.length && !cl.isPopup) {
+      const preserved = cl.preservedFilters()
+      for (let i = 0; i < rows.length; i++) {
+        const obj = cl.resultList[i] as M
+        rows[i].actions = this.objectActionViews(
+          await this.getObjectActions(c, 'row', obj),
+          obj,
+          'row',
+          preserved,
+        )
+      }
+    }
     const addUrl = (await this.hasAddPermission(c))
       ? this.addPreservedFilters(this.url('add'), cl.preservedFilters())
       : null
@@ -1566,6 +1821,13 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
 
     let form: ModelForm
     let formsets: Array<{ inline: InlineModelAdmin<any>; formset: InlineFormSet }>
+    const submitLineActions = isPopup || readonlyView ? [] : await this.getObjectActions(c, 'submitLine', obj)
+    let submitAction: ResolvedObjectAction | null = null
+    if (isPost && data!.has(SUBMIT_ACTION_VAR)) {
+      const name = String(data!.get(SUBMIT_ACTION_VAR))
+      submitAction = submitLineActions.find((a) => a.name === name) ?? null
+      if (!submitAction) throw new PermissionDenied()
+    }
     if (isPost) {
       form = await this.makeForm(c, { instance, fields: formFields, data })
       formsets = await this.getFormsets(c, instance, add ? null : obj, data, saveAsNew)
@@ -1586,12 +1848,12 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
           formsets.map((f, i) => [f.formset, results[i]]),
           add,
         )
-        if (add) {
-          await this.logAddition(c, form.instance, message)
-          return this.responseAdd(c, form.instance as M, data!)
-        }
-        await this.logChange(c, form.instance, message)
-        return this.responseChange(c, form.instance as M, data!)
+        if (add) await this.logAddition(c, form.instance, message)
+        else await this.logChange(c, form.instance, message)
+        if (submitAction) return this.responseSubmitLineAction(c, form.instance as M, submitAction, add)
+        return add
+          ? this.responseAdd(c, form.instance as M, data!)
+          : this.responseChange(c, form.instance as M, data!)
       }
     } else {
       form = await this.makeForm(c, {
@@ -1623,6 +1885,7 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
       deleteUrl: !isPopup && hasDelete ? this.addPreservedFilters(this.url('delete', obj), preserved) : null,
       closeUrl:
         readonlyView && !isPopup ? this.addPreservedFilters(this.url('changelist'), preserved, true) : null,
+      actions: this.objectActionViews(submitLineActions, null, null, preserved),
     }
     const url = new URL(c.req.url)
     const crumbs = await this.breadcrumbs(c, [{ label: add ? `Add ${name}` : objectRepr(obj) }])
@@ -1656,6 +1919,11 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
         saveOnTop={this.saveOnTop}
         historyUrl={add || isPopup ? null : this.addPreservedFilters(this.url('history', obj), preserved)}
         viewOnSiteUrl={add || isPopup ? null : this.getViewOnSiteUrl(obj)}
+        detailActions={
+          add || isPopup
+            ? []
+            : this.objectActionViews(await this.getObjectActions(c, 'detail', obj), obj, 'detail', preserved)
+        }
         readonlyView={readonlyView}
       />,
     )

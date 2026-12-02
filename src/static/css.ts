@@ -118,6 +118,12 @@ a.button { padding: 4px 5px; }
 .button.default, input[type=submit].default, .submit-row input.default { border: none; font-weight: 400; background: var(--default-button-bg); }
 .button.default:active, input[type=submit].default:active, .button.default:focus, input[type=submit].default:focus, .button.default:hover, input[type=submit].default:hover { background: var(--default-button-hover-bg); }
 .vTextField, .vURLField { width: 20em; }
+.object-tools form.object-action { display: block; float: left; margin: 0; }
+.object-tools .object-action-button { display: block; padding: 3px 12px; border: 0; border-radius: 15px; background: var(--object-tools-bg); color: var(--object-tools-fg); font: inherit; font-size: .6875rem; text-transform: uppercase; letter-spacing: .5px; cursor: pointer; }
+.object-tools .object-action-button.default { background: var(--default-button-bg); }
+.object-tools .object-action-button:focus, .object-tools .object-action-button:hover { background: var(--object-tools-hover-bg); }
+#result_list td.field-actions { white-space: nowrap; }
+#result_list .row-action { padding: 4px 8px; margin: 0 4px 0 0; font-size: .75rem; }
 .vLargeTextField, .vXMLLargeTextField, textarea { width: 48em; max-width: 100%; }
 .vIntegerField, .vBigIntegerField, .vForeignKeyRawIdAdminField, .vManyToManyRawIdAdminField { width: 10em; }
 .vForeignKeyRawIdAdminField, .vManyToManyRawIdAdminField { width: 16em; }
