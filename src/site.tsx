@@ -53,7 +53,7 @@ import {
 } from './theme'
 import { capfirst, escapeRegExp, objectRepr, quote } from './utils'
 
-export const VERSION = '0.1.0-alpha.1'
+export const VERSION = '0.1.0-alpha.2'
 export const DEFAULT_HTMX_URL = 'https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js'
 
 /** `ADMIN_ASSETS` setting: where the admin loads htmx from, plus extra stylesheets / scripts. */
