@@ -4,6 +4,7 @@ import { ImproperlyConfigured } from '@ghuri/core'
 import type { FC } from 'hono/jsx'
 import { ADMIN_CSS } from './static/css'
 import { ADMIN_JS } from './static/js'
+import { POPUP_RESPONSE_JS } from './static/popup'
 import {
   type AppListProps,
   type BreadcrumbsProps,
@@ -41,6 +42,7 @@ import {
   MessagePage as DefaultMessagePage,
   PasswordChangeDonePage as DefaultPasswordChangeDonePage,
   PasswordFormPage as DefaultPasswordFormPage,
+  PopupResponsePage as DefaultPopupResponsePage,
   type DeleteConfirmationPageProps,
   type HistoryPageProps,
   type IndexPageProps,
@@ -49,11 +51,14 @@ import {
   type MessagePageProps,
   type PasswordChangeDonePageProps,
   type PasswordFormPageProps,
+  type PopupResponsePageProps,
 } from './templates/pages'
 import {
   ErrorList as DefaultErrorList,
+  RelatedFieldWidgetWrapper as DefaultRelatedFieldWidgetWrapper,
   Widget as DefaultWidget,
   type ErrorListProps,
+  type RelatedFieldWidgetWrapperProps,
   type WidgetProps,
 } from './templates/widgets'
 
@@ -96,6 +101,8 @@ export interface AdminTheme {
   DatabaseErrorPage: AdminComponent<DatabaseErrorPageProps>
   /** htmx fragment of the autocomplete endpoint. */
   AutocompleteResults: AdminComponent<AutocompleteResultsProps>
+  /** What a related-object popup (`_popup=1`) answers with after saving or deleting. */
+  PopupResponsePage: AdminComponent<PopupResponsePageProps>
 
   // ---- ModelAdmin pages ----
   ChangeListPage: AdminComponent<ChangeListPageProps>
@@ -113,6 +120,8 @@ export interface AdminTheme {
   /** One form field's input(s), also used for `listEditable` cells. */
   Widget: AdminComponent<WidgetProps>
   ErrorList: AdminComponent<ErrorListProps>
+  /** Add / change / delete / view links beside a FK or M2M widget (`field.meta.related`). */
+  RelatedFieldWidgetWrapper: AdminComponent<RelatedFieldWidgetWrapperProps>
 
   /**
    * Files served at `<admin>/static/<name>` (the default theme serves `admin.css` and `admin.js`).
@@ -143,6 +152,7 @@ export const defaultTheme: AdminTheme = Object.freeze({
   MessagePage: DefaultMessagePage,
   DatabaseErrorPage: DefaultDatabaseErrorPage,
   AutocompleteResults: DefaultAutocompleteResults,
+  PopupResponsePage: DefaultPopupResponsePage,
   ChangeListPage: DefaultChangeListPage,
   ChangeFormPage: DefaultChangeFormPage,
   DeleteConfirmationPage: DefaultDeleteConfirmationPage,
@@ -153,7 +163,12 @@ export const defaultTheme: AdminTheme = Object.freeze({
   SubmitRow: DefaultSubmitRow,
   Widget: DefaultWidget,
   ErrorList: DefaultErrorList,
-  static: Object.freeze({ 'admin.css': ADMIN_CSS, 'admin.js': ADMIN_JS }) as Record<string, AdminStaticFile>,
+  RelatedFieldWidgetWrapper: DefaultRelatedFieldWidgetWrapper,
+  static: Object.freeze({
+    'admin.css': ADMIN_CSS,
+    'admin.js': ADMIN_JS,
+    'popup_response.js': POPUP_RESPONSE_JS,
+  }) as Record<string, AdminStaticFile>,
 })
 
 const COMPONENT_KEYS = new Set(Object.keys(defaultTheme).filter((k) => k !== 'name' && k !== 'static'))

@@ -1,5 +1,6 @@
 // Index, app index, login/logout, password change, delete confirmations and history pages.
 import type { Child } from 'hono/jsx'
+import type { PopupResponse } from '../related'
 import { type AdminContext, type Crumb, CsrfInput } from './base'
 
 export interface RecentAction {
@@ -510,5 +511,35 @@ export function HistoryPage({
         </div>
       </div>
     </Page>
+  )
+}
+
+/** No `ctx`: building it would consume the request's flash messages, which belong to the opener's next page. */
+export interface PopupResponsePageProps {
+  /** What to report back to the opener / parent frame. */
+  response: PopupResponse
+  /** URL of one of the theme's static files (`popup_response.js` in the default theme). */
+  staticUrl: (name: string) => string
+}
+
+/**
+ * The page a related-object popup answers with after saving or deleting (Django's `popup_response.html`):
+ * `popup_response.js` posts `{ type: 'ghuri:admin:popup-response', ...response }` to the opener and the parent
+ * frame, then closes the popup window.
+ */
+export function PopupResponsePage({ response, staticUrl }: PopupResponsePageProps) {
+  return (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <title>Popup closing…</title>
+        <script
+          id="ghuri-admin-popup-response"
+          src={staticUrl('popup_response.js')}
+          data-popup-response={JSON.stringify(response)}
+        ></script>
+      </head>
+      <body></body>
+    </html>
   )
 }

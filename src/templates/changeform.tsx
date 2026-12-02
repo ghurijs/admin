@@ -2,7 +2,7 @@
 import type { Child } from 'hono/jsx'
 import type { FormField, ModelForm } from '../forms'
 import { type AdminContext, type Crumb, CsrfInput } from './base'
-import { fieldId } from './widgets'
+import { FieldWidget, fieldId } from './widgets'
 
 export type AdminFieldView =
   | {
@@ -105,7 +105,7 @@ function Label({ f }: { f: Extract<AdminFieldView, { kind: 'field' }> }) {
 }
 
 function FieldBox({ ctx, f, single }: { ctx: AdminContext; f: AdminFieldView; single: boolean }) {
-  const { ErrorList, Widget } = ctx.theme
+  const { ErrorList } = ctx.theme
   if (f.kind === 'readonly') {
     return (
       <div>
@@ -133,13 +133,13 @@ function FieldBox({ ctx, f, single }: { ctx: AdminContext; f: AdminFieldView; si
       <div class={boxClass}>
         {isCheckbox ? (
           <>
-            <Widget form={f.form} field={f.field} extraAttrs={f.extraAttrs} />
+            <FieldWidget theme={ctx.theme} form={f.form} field={f.field} extraAttrs={f.extraAttrs} />
             <Label f={f} />
           </>
         ) : (
           <>
             {hidden ? null : <Label f={f} />}
-            <Widget form={f.form} field={f.field} extraAttrs={f.extraAttrs} />
+            <FieldWidget theme={ctx.theme} form={f.form} field={f.field} extraAttrs={f.extraAttrs} />
           </>
         )}
       </div>
@@ -251,7 +251,7 @@ function DeleteCell({ inline, f }: { inline: InlineView; f: InlineFormView }) {
 }
 
 function TabularRow({ ctx, inline, f }: { ctx: AdminContext; inline: InlineView; f: InlineFormView }) {
-  const { ErrorList, Widget } = ctx.theme
+  const { ErrorList } = ctx.theme
   const nonField = f.form.nonFieldErrors()
   const hasErrors = f.cells.some((c) => c.kind === 'field' && c.errors.length)
   return (
@@ -298,7 +298,12 @@ function TabularRow({ ctx, inline, f }: { ctx: AdminContext; inline: InlineView;
           ) : (
             <td class={`field-${cell.name}${cell.field.isHidden ? ' hidden' : ''}`}>
               <ErrorList errors={cell.errors} />
-              <Widget form={cell.form} field={cell.field} extraAttrs={cell.extraAttrs} />
+              <FieldWidget
+                theme={ctx.theme}
+                form={cell.form}
+                field={cell.field}
+                extraAttrs={cell.extraAttrs}
+              />
             </td>
           ),
         )}

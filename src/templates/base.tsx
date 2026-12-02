@@ -271,20 +271,25 @@ export function Page(props: PageProps) {
         ))}
         {props.extraHead}
       </head>
-      <body class={props.bodyClass ?? ''} data-admin-utc-offset="0">
+      <body
+        class={ctx.isPopup ? `${props.bodyClass ? `${props.bodyClass} ` : ''}popup` : (props.bodyClass ?? '')}
+        data-admin-utc-offset="0"
+      >
         <a href="#content-start" class="skip-to-content-link">
           Skip to main content
         </a>
         <div id="container">
-          <header id="header">
-            <div id="branding">
-              <div id="site-name">
-                <a href={ctx.urls.index}>{ctx.siteHeader}</a>
+          {ctx.isPopup ? null : (
+            <header id="header">
+              <div id="branding">
+                <div id="site-name">
+                  <a href={ctx.urls.index}>{ctx.siteHeader}</a>
+                </div>
               </div>
-            </div>
-            {props.hideUserTools ? null : <UserTools ctx={ctx} />}
-          </header>
-          {props.breadcrumbs ? <Breadcrumbs crumbs={props.breadcrumbs} /> : null}
+              {props.hideUserTools ? null : <UserTools ctx={ctx} />}
+            </header>
+          )}
+          {props.breadcrumbs && !ctx.isPopup ? <Breadcrumbs crumbs={props.breadcrumbs} /> : null}
           <div class={`main${withSidebar ? ' shifted' : ''}`} id="main">
             {withSidebar ? <NavSidebar ctx={ctx} currentModel={props.currentModel} /> : null}
             <main id="content-start" class="content" tabindex={-1}>

@@ -334,6 +334,11 @@ fieldset .fieldBox { float: left; margin-right: 20px; }
 .clearable-file-input input { margin-top: 0; }
 .related-widget-wrapper { display: flex; gap: 0 10px; flex-wrap: wrap; align-items: flex-start; }
 .related-lookup-hint { color: var(--body-quiet-color); font-size: .75rem; }
+.related-widget-wrapper-links { display: inline-flex; gap: 6px; align-items: center; align-self: center; }
+.related-widget-wrapper-link { display: inline-flex; padding: 2px; border-radius: 4px; color: var(--link-fg); }
+.related-widget-wrapper-link:not([href]) { opacity: .3; cursor: default; }
+.related-widget-wrapper-link.delete-related { color: var(--delete-button-bg); }
+.related-widget-wrapper-link[href]:hover, .related-widget-wrapper-link[href]:focus { color: var(--link-hover-color); background: var(--darkened-bg); }
 .selector-filter-input { display: block; width: 100%; margin-bottom: 4px !important; }
 .selector { display: inline-flex; flex-direction: column; min-width: 20em; }
 .selector.stacked { min-width: 30em; }

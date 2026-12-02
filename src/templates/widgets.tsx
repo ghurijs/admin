@@ -1,5 +1,8 @@
 // HTML widgets for admin form fields (Django's forms.widgets + admin.widgets).
+import type { Child } from 'hono/jsx'
 import type { Choice, FormField, ModelForm } from '../forms'
+import { fillRelatedUrl, type RelatedWidgetInfo, relatedLinkTitles } from '../related'
+import type { AdminTheme } from '../theme'
 import { isFieldFileLike } from '../utils'
 
 const INPUT_TYPES: Record<string, string> = {
@@ -341,5 +344,125 @@ export function ErrorList({ errors, nonfield }: ErrorListProps) {
         <li>{e}</li>
       ))}
     </ul>
+  )
+}
+
+export interface RelatedFieldWidgetWrapperProps {
+  form: ModelForm
+  field: FormField
+  /** Links, permissions and URL templates (`field.meta.related`). */
+  related: RelatedWidgetInfo
+  /** `related.changeUrlTemplate` / `deleteUrlTemplate` filled with this form's value (null: nothing selected). */
+  changeUrl: string | null
+  deleteUrl: string | null
+  viewUrl: string | null
+  /** The rendered widget. */
+  children?: Child
+}
+
+const ICONS: Record<'change' | 'add' | 'delete' | 'view', string> = {
+  change: 'M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4',
+  add: 'M12 5v14M5 12h14',
+  delete: 'M6 6l12 12M18 6L6 18',
+  view: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+}
+
+function RelatedLink(p: {
+  kind: 'change' | 'add' | 'delete' | 'view'
+  id: string
+  title: string
+  href: string | null
+  template?: string | null
+}) {
+  return (
+    <a
+      class={`related-widget-wrapper-link ${p.kind}-related`}
+      id={`${p.kind}_${p.id}`}
+      href={p.href ?? undefined}
+      data-href-template={p.template ?? undefined}
+      aria-disabled={p.href ? undefined : 'true'}
+      title={p.title}
+    >
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+        <path d={ICONS[p.kind]} fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      </svg>
+      <span class="visually-hidden">{p.title}</span>
+    </a>
+  )
+}
+
+/**
+ * Add / change / delete / view links beside a FK or M2M widget (Django's `related_widget_wrapper.html`).
+ * Plain links without JavaScript; `admin.js` opens them in a popup window and applies the popup's response.
+ */
+export function RelatedFieldWidgetWrapper({
+  form,
+  field,
+  related,
+  changeUrl,
+  deleteUrl,
+  viewUrl,
+  children,
+}: RelatedFieldWidgetWrapperProps) {
+  const id = fieldId(form, field.name)
+  const t = relatedLinkTitles(related.verboseName)
+  return (
+    <div
+      class="related-widget-wrapper"
+      data-model-ref={related.modelName}
+      data-popup-query={related.popupQuery}
+    >
+      {children}
+      <span class="related-widget-wrapper-links">
+        {related.canChange ? (
+          <RelatedLink
+            kind="change"
+            id={id}
+            title={t.change}
+            href={changeUrl}
+            template={related.changeUrlTemplate}
+          />
+        ) : null}
+        {related.canAdd ? <RelatedLink kind="add" id={id} title={t.add} href={related.addUrl} /> : null}
+        {related.canDelete ? (
+          <RelatedLink
+            kind="delete"
+            id={id}
+            title={t.delete}
+            href={deleteUrl}
+            template={related.deleteUrlTemplate}
+          />
+        ) : null}
+        {related.canView ? (
+          <RelatedLink
+            kind="view"
+            id={id}
+            title={t.view}
+            href={viewUrl}
+            template={related.changeUrlTemplate}
+          />
+        ) : null}
+      </span>
+    </div>
+  )
+}
+
+/** A field's widget, wrapped with its related-object links when it has any (how the admin renders inputs). */
+export function FieldWidget({ theme, form, field, extraAttrs }: WidgetProps & { theme: AdminTheme }) {
+  const { Widget, RelatedFieldWidgetWrapper: Wrapper } = theme
+  const related = field.meta.related as RelatedWidgetInfo | undefined
+  if (!related || field.isHidden) return <Widget form={form} field={field} extraAttrs={extraAttrs} />
+  const value = form.valueFor(field.name)
+  return (
+    <Wrapper
+      form={form}
+      field={field}
+      related={related}
+      changeUrl={related.canChange ? fillRelatedUrl(related.changeUrlTemplate, value) : null}
+      deleteUrl={fillRelatedUrl(related.deleteUrlTemplate, value)}
+      viewUrl={related.canView ? fillRelatedUrl(related.changeUrlTemplate, value) : null}
+    >
+      <Widget form={form} field={field} extraAttrs={extraAttrs} />
+    </Wrapper>
   )
 }
