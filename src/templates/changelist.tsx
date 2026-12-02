@@ -2,7 +2,7 @@
 import type { Child } from 'hono/jsx'
 import type { ChangeList } from '../changelist'
 import { ALL_VAR, PAGE_VAR, SEARCH_VAR } from '../changelist'
-import type { FilterChoice } from '../filters'
+import type { FilterChoice, FilterForm } from '../filters'
 import type { ObjectAction } from '../options'
 import { type AdminContext, type Crumb, CsrfInput } from './base'
 
@@ -59,7 +59,55 @@ export function RowActionButton({ action }: { action: ObjectAction }) {
 
 export interface ChangeListFilterView {
   title: string
+  /** Links (presets for range filters, toggles for multiple-choice filters). */
   choices: FilterChoice[]
+  /** A GET form for range / multiple-choice filters (null or absent for link filters). */
+  form?: FilterForm | null
+}
+
+/** A range / multiple-choice filter's GET form in the sidebar (works without JavaScript). */
+export function FilterFormView({ form, title }: { form: FilterForm; title: string }) {
+  return (
+    <form method="get" class={`changelist-filter-form ${form.kind}`} aria-label={`Filter by ${title}`}>
+      {form.hidden.map(([k, v]) => (
+        <input type="hidden" name={k} value={v} />
+      ))}
+      {form.errors.length ? (
+        <ul class="errorlist">
+          {form.errors.map((e) => (
+            <li>{e}</li>
+          ))}
+        </ul>
+      ) : null}
+      {form.inputs.map((i) => (
+        <label>
+          <span>{i.label}</span>
+          <input type={i.type} name={i.name} value={i.value} placeholder={i.placeholder} step={i.step} />
+        </label>
+      ))}
+      {form.name ? (
+        <ul class="filter-options">
+          {form.options.map((o) => (
+            <li>
+              <label>
+                <input type="checkbox" name={form.name ?? ''} value={o.value} checked={o.selected} />{' '}
+                {o.label}
+                {o.count !== null ? <span class="count"> ({o.count})</span> : null}
+              </label>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div class="filter-form-actions">
+        <input type="submit" value="Apply" />
+        {form.active ? (
+          <a href={form.clearQueryString} class="filter-clear">
+            Clear
+          </a>
+        ) : null}
+      </div>
+    </form>
+  )
 }
 
 export interface DateHierarchyView {
@@ -360,15 +408,18 @@ function FilterSidebar({ props }: { props: ChangeListPageProps }) {
       {props.filters.map((f) => (
         <details data-filter-title={f.title} open>
           <summary>By {f.title}</summary>
-          <ul>
-            {f.choices.map((ch) => (
-              <li class={ch.selected ? 'selected' : undefined}>
-                <a href={ch.queryString} aria-current={ch.selected ? 'true' : undefined}>
-                  {ch.display}
-                </a>
-              </li>
-            ))}
-          </ul>
+          {f.choices.length && f.form?.kind !== 'multiple' ? (
+            <ul>
+              {f.choices.map((ch) => (
+                <li class={ch.selected ? 'selected' : undefined}>
+                  <a href={ch.queryString} aria-current={ch.selected ? 'true' : undefined}>
+                    {ch.display}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {f.form ? <FilterFormView form={f.form} title={f.title} /> : null}
         </details>
       ))}
     </nav>

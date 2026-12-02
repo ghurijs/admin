@@ -1,7 +1,8 @@
 // Changelist filters (Django's django.contrib.admin.filters).
-import { type Field, type ModelClass, Q, type QuerySet } from '@ghuri/orm'
+import { Count, type Field, type ModelClass, Q, type QuerySet } from '@ghuri/orm'
 import type { Context } from 'hono'
 import type { ChangeList } from './changelist'
+import { WARNING } from './messages'
 import type { ModelAdmin } from './options'
 import { addDays, capfirst, getFieldsFromPath, objectRepr, todayString } from './utils'
 
@@ -9,6 +10,69 @@ export interface FilterChoice {
   selected: boolean
   queryString: string
   display: string
+}
+
+/** One input of a filter form (`FilterForm.inputs`). */
+export interface FilterFormInput {
+  /** Query-string parameter. */
+  name: string
+  label: string
+  type: 'date' | 'number'
+  /** The submitted value (also when invalid, so it can be corrected). */
+  value: string
+  placeholder?: string
+  step?: string
+}
+
+/** One checkbox of a multiple-choice filter form. */
+export interface FilterFormOption {
+  value: string
+  label: string
+  selected: boolean
+  /** Objects with this value in the admin's queryset (null when not counted). */
+  count: number | null
+}
+
+/**
+ * A filter rendered as a small GET form (range and multiple-choice filters), for themes: submit `inputs` /
+ * the checked `options` under `name`, plus `hidden` (the rest of the current query: search, ordering, other
+ * filters; the page number is dropped).
+ */
+export interface FilterForm {
+  kind: 'date-range' | 'numeric-range' | 'multiple'
+  hidden: Array<[string, string]>
+  inputs: FilterFormInput[]
+  /** `multiple`: the parameter the checked options are sent as (repeated, or comma-separated). */
+  name: string | null
+  options: FilterFormOption[]
+  /** The changelist without this filter. */
+  clearQueryString: string
+  /** Why submitted values were ignored. */
+  errors: string[]
+  /** Whether the filter currently narrows the list. */
+  active: boolean
+}
+
+/** The current query minus `remove` (prefixes) and the page number: hidden fields of a filter's GET form. */
+export function filterFormHidden(cl: ChangeList, remove: string[]): Array<[string, string]> {
+  const out: Array<[string, string]> = []
+  for (const [k, v] of cl.params) {
+    if (k === 'p' || k === 'e' || remove.some((r) => k === r || k.startsWith(r))) continue
+    out.push([k, v])
+  }
+  return out
+}
+
+/** Every value of `name` in the request (repeated and/or comma-separated), deduplicated. */
+function multiValues(c: Context, name: string): string[] {
+  const out: string[] = []
+  for (const raw of new URL(c.req.url).searchParams.getAll(name)) {
+    for (const v of raw.split(',')) {
+      const t = v.trim()
+      if (t !== '' && !out.includes(t)) out.push(t)
+    }
+  }
+  return out
 }
 
 /** Filter parameters still unclaimed by a filter (filters remove what they use). */
@@ -52,6 +116,20 @@ export abstract class ListFilter {
   ): QuerySet<any> | null | Promise<{ qs: QuerySet<any> } | null>
   /** Query string parameter names this filter uses. */
   abstract expectedParameters(): string[]
+
+  /** Why submitted values were ignored (shown in the filter and as a warning message). */
+  errors: string[] = []
+
+  /** A GET form for themes and the sidebar (range and multiple-choice filters), or null for link filters. */
+  form(_cl: ChangeList): FilterForm | null {
+    return null
+  }
+
+  /** Record an ignored value: keep the list unfiltered by it and tell the user (Django ignores bad lookups). */
+  protected async reject(message: string): Promise<void> {
+    if (!this.errors.includes(message)) this.errors.push(message)
+    await this.modelAdmin.messageUser(this.c, `${capfirst(this.title)}: ${message}`, WARNING)
+  }
 }
 
 /**
@@ -536,4 +614,333 @@ export function filterFieldFor(model: ModelClass, path: string): Field<any, any>
 
 export function filterTitle(f: ListFilter): string {
   return capfirst(f.title)
+}
+
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+function validDate(v: string): boolean {
+  const m = DATE_RE.exec(v)
+  if (!m) return false
+  const d = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && todayString(d) === v
+}
+
+/**
+ * The date filter's presets plus a custom from / to range (`<field>__from`, `<field>__to`, both inclusive
+ * dates). Use as `['createdAt', DateRangeFilter]`.
+ */
+export class DateRangeFilter extends DateFieldListFilter {
+  from: string | null = null
+  to: string | null = null
+
+  get lookupFrom() {
+    return `${this.fieldPath}__from`
+  }
+  get lookupTo() {
+    return `${this.fieldPath}__to`
+  }
+
+  override expectedParameters(): string[] {
+    return [...super.expectedParameters(), this.lookupFrom, this.lookupTo]
+  }
+
+  override async init(): Promise<void> {
+    await super.init()
+    const from = this.usedParameters.get(this.lookupFrom)?.trim() || null
+    const to = this.usedParameters.get(this.lookupTo)?.trim() || null
+    let ok = true
+    for (const v of [from, to]) {
+      if (v !== null && !validDate(v)) {
+        await this.reject(`“${v}” is not a valid date. Enter dates as YYYY-MM-DD.`)
+        ok = false
+      }
+    }
+    if (ok && from && to && from > to) {
+      await this.reject('The start date must not be after the end date.')
+      ok = false
+    }
+    if (ok) {
+      this.from = from
+      this.to = to
+    }
+  }
+
+  override queryset(_c: Context, qs: QuerySet<any>): QuerySet<any> {
+    const lookup: Record<string, unknown> = {}
+    for (const [k, v] of this.usedParameters) {
+      if (k === this.lookupFrom || k === this.lookupTo) continue
+      lookup[k] = prepareLookupValue(k, v)
+    }
+    if (this.from) lookup[`${this.fieldPath}__gte`] = this.from
+    if (this.to) lookup[`${this.fieldPath}__lt`] = addDays(this.to, 1)
+    return Object.keys(lookup).length ? qs.filter(lookup) : qs
+  }
+
+  override form(cl: ChangeList): FilterForm {
+    const prefix = `${this.fieldPath}__`
+    return {
+      kind: 'date-range',
+      hidden: filterFormHidden(cl, [prefix]),
+      inputs: [
+        {
+          name: this.lookupFrom,
+          label: 'From',
+          type: 'date',
+          value: this.usedParameters.get(this.lookupFrom) ?? '',
+        },
+        {
+          name: this.lookupTo,
+          label: 'To',
+          type: 'date',
+          value: this.usedParameters.get(this.lookupTo) ?? '',
+        },
+      ],
+      name: null,
+      options: [],
+      clearQueryString: cl.getQueryString({}, [prefix]),
+      errors: this.errors,
+      active: this.from !== null || this.to !== null,
+    }
+  }
+}
+
+/** At least / at most a number (`<field>__gte`, `<field>__lte`). Use as `['views', NumericRangeFilter]`. */
+export class NumericRangeFilter extends FieldListFilter {
+  min: number | null = null
+  max: number | null = null
+
+  get lookupMin() {
+    return `${this.fieldPath}__gte`
+  }
+  get lookupMax() {
+    return `${this.fieldPath}__lte`
+  }
+
+  expectedParameters(): string[] {
+    return [this.lookupMin, this.lookupMax]
+  }
+
+  private get integer(): boolean {
+    return /Integer|AutoField/.test((this.field as any).internalType ?? '')
+  }
+
+  override async init(): Promise<void> {
+    await super.init()
+    const parse = async (raw: string | undefined): Promise<number | null | false> => {
+      const v = raw?.trim()
+      if (!v) return null
+      const n = Number(v)
+      if (!Number.isFinite(n) || (this.integer && !Number.isInteger(n))) {
+        await this.reject(
+          `“${v}” is not a valid value. ${this.integer ? 'Enter a whole number.' : 'Enter a number.'}`,
+        )
+        return false
+      }
+      return n
+    }
+    const min = await parse(this.usedParameters.get(this.lookupMin))
+    const max = await parse(this.usedParameters.get(this.lookupMax))
+    if (min === false || max === false) return
+    if (min !== null && max !== null && min > max) {
+      await this.reject('“At least” must not be greater than “At most”.')
+      return
+    }
+    this.min = min
+    this.max = max
+  }
+
+  override queryset(_c: Context, qs: QuerySet<any>): QuerySet<any> {
+    const lookup: Record<string, unknown> = {}
+    if (this.min !== null) lookup[this.lookupMin] = this.min
+    if (this.max !== null) lookup[this.lookupMax] = this.max
+    return Object.keys(lookup).length ? qs.filter(lookup) : qs
+  }
+
+  choices(): FilterChoice[] {
+    return []
+  }
+
+  override form(cl: ChangeList): FilterForm {
+    const step = this.integer ? '1' : 'any'
+    return {
+      kind: 'numeric-range',
+      hidden: filterFormHidden(cl, [this.lookupMin, this.lookupMax]),
+      inputs: [
+        {
+          name: this.lookupMin,
+          label: 'At least',
+          type: 'number',
+          value: this.usedParameters.get(this.lookupMin) ?? '',
+          placeholder: 'no limit',
+          step,
+        },
+        {
+          name: this.lookupMax,
+          label: 'At most',
+          type: 'number',
+          value: this.usedParameters.get(this.lookupMax) ?? '',
+          placeholder: 'no limit',
+          step,
+        },
+      ],
+      name: null,
+      options: [],
+      clearQueryString: cl.getQueryString({}, [this.lookupMin, this.lookupMax]),
+      errors: this.errors,
+      active: this.min !== null || this.max !== null,
+    }
+  }
+}
+
+/** Shared by the multiple-choice filters: one parameter, several values, checkbox form, toggle links. */
+abstract class MultipleValuesFilter extends FieldListFilter {
+  /** `[value, label]` pairs offered. */
+  options: Array<[string, string]> = []
+  /** Accepted selected values. */
+  selected: string[] = []
+  counts: Map<string, number> | null = null
+
+  abstract get lookupKwarg(): string
+  protected abstract loadOptions(): Promise<Array<[string, string]>>
+  /** Field path whose values are counted (`values(path).annotate(Count)`). */
+  protected abstract get countPath(): string
+
+  expectedParameters(): string[] {
+    return [this.lookupKwarg]
+  }
+
+  override async init(): Promise<void> {
+    await super.init()
+    this.options = await this.loadOptions()
+    const valid = new Set(this.options.map(([v]) => v))
+    const submitted = this.usedParameters.has(this.lookupKwarg) ? multiValues(this.c, this.lookupKwarg) : []
+    for (const v of submitted) {
+      if (valid.has(v)) this.selected.push(v)
+      else await this.reject(`Select a valid choice. “${v}” is not one of the available choices.`)
+    }
+    this.counts = await this.countValues()
+  }
+
+  /** Objects per value over the admin's queryset (one grouped query); null if the backend can't group it. */
+  protected async countValues(): Promise<Map<string, number> | null> {
+    try {
+      const rows = (await this.modelAdmin
+        .getQueryset(this.c)
+        .orderBy()
+        .values(this.countPath)
+        .annotate({ filterCount: Count('pk', { distinct: true }) })) as Array<Record<string, unknown>>
+      const out = new Map<string, number>()
+      for (const r of rows) {
+        const v = r[this.countPath]
+        if (v === null || v === undefined) continue
+        out.set(String(v), Number(r.filterCount))
+      }
+      return out
+    } catch {
+      return null
+    }
+  }
+
+  hasOutput(): boolean {
+    return this.options.length > 0
+  }
+
+  override queryset(_c: Context, qs: QuerySet<any>): QuerySet<any> {
+    if (!this.selected.length) return qs
+    const out = qs.filter({ [this.lookupKwarg]: this.selected })
+    return (this.field as any).manyToMany || (this.field as any).internalType === 'RelatedObject'
+      ? out.distinct()
+      : out
+  }
+
+  /** Links that toggle one value in or out of the selection (work without JavaScript). */
+  choices(cl: ChangeList): FilterChoice[] {
+    const out: FilterChoice[] = [
+      {
+        selected: !this.selected.length,
+        queryString: cl.getQueryString({}, [this.lookupKwarg]),
+        display: 'All',
+      },
+    ]
+    for (const [value, label] of this.options) {
+      const on = this.selected.includes(value)
+      const next = on ? this.selected.filter((v) => v !== value) : [...this.selected, value]
+      out.push({
+        selected: on,
+        queryString: cl.getQueryString({ [this.lookupKwarg]: next.length ? next.join(',') : null }),
+        display: label,
+      })
+    }
+    return out
+  }
+
+  override form(cl: ChangeList): FilterForm {
+    return {
+      kind: 'multiple',
+      hidden: filterFormHidden(cl, [this.lookupKwarg]),
+      inputs: [],
+      name: this.lookupKwarg,
+      options: this.options.map(([value, label]) => ({
+        value,
+        label,
+        selected: this.selected.includes(value),
+        count: this.counts ? (this.counts.get(value) ?? 0) : null,
+      })),
+      clearQueryString: cl.getQueryString({}, [this.lookupKwarg]),
+      errors: this.errors,
+      active: this.selected.length > 0,
+    }
+  }
+}
+
+/** Several values of a field with `choices` at once (`<field>__in`). Use as `['status', MultipleChoicesFilter]`. */
+export class MultipleChoicesFilter extends MultipleValuesFilter {
+  get lookupKwarg() {
+    return `${this.fieldPath}__in`
+  }
+  protected get countPath() {
+    return this.fieldPath
+  }
+  protected async loadOptions(): Promise<Array<[string, string]>> {
+    return (this.field.choices ?? [])
+      .filter(([v]) => v !== null && v !== undefined)
+      .map(([v, l]) => [String(v), String(l)])
+  }
+}
+
+/**
+ * Several related objects at once (`<field>__<target>__in`; FK, M2M or reverse relations).
+ * Use as `['tags', MultipleRelatedFilter]`.
+ */
+export class MultipleRelatedFilter extends MultipleValuesFilter {
+  private get target(): string {
+    const f = this.field as any
+    const rel: ModelClass = f.relatedModel
+    return f.internalType === 'RelatedObject' || f.manyToMany
+      ? rel._meta.pk.name
+      : (f.targetField?.name ?? rel._meta.pk.name)
+  }
+  get lookupKwarg() {
+    return `${this.fieldPath}__${this.target}__in`
+  }
+  protected get countPath() {
+    return `${this.fieldPath}__${this.target}`
+  }
+  override async init(): Promise<void> {
+    await super.init()
+    const f = this.field as any
+    this.title = f.internalType === 'RelatedObject' ? f.relatedModel._meta.verboseName : f.verboseName
+  }
+  protected async loadOptions(): Promise<Array<[string, string]>> {
+    const f = this.field as any
+    const relModel: ModelClass = f.relatedModel
+    let qs = relModel._defaultManager.all()
+    const relatedAdmin = this.modelAdmin.adminSite.getModelAdmin(relModel)
+    const ordering = relatedAdmin ? relatedAdmin.getOrdering(this.c) : []
+    if (ordering.length) qs = qs.orderBy(...ordering)
+    if (f.limitChoicesTo && f.internalType !== 'RelatedObject') qs = qs.filter(f.limitChoicesTo)
+    const objs = (await qs.slice(0, 1000)) as any[]
+    const target = this.target
+    return objs.map((o) => [String(o[target] ?? o.pk), objectRepr(o)])
+  }
 }
