@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.2
+
+- Fixed: on screens wider than 1024px the options of a searchable select were pushed about 170px to the right
+  inside the dropdown, with the highlight covering only the text. The form rule for radio lists
+  (`form .aligned ul`) no longer applies to the dropdown's list.
+
 ## 0.1.0-alpha.1
 
 - Admin themes: everything the admin renders is resolved through an `AdminTheme` (`Page`, the site and ModelAdmin
