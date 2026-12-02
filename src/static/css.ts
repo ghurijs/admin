@@ -340,6 +340,15 @@ fieldset .fieldBox { float: left; margin-right: 20px; }
 .clearable-file-input input { margin-top: 0; }
 .related-widget-wrapper { display: flex; gap: 0 10px; flex-wrap: wrap; align-items: flex-start; }
 .related-lookup-hint { color: var(--body-quiet-color); font-size: .75rem; }
+.changelist-filter-form { margin: 5px 15px 15px; font-size: .8125rem; }
+.changelist-filter-form label { display: block; margin: 0 0 6px; }
+.changelist-filter-form label > span { display: block; color: var(--body-quiet-color); font-size: .75rem; }
+.changelist-filter-form input[type=date], .changelist-filter-form input[type=number] { width: 100%; box-sizing: border-box; }
+.changelist-filter-form ul.filter-options { margin: 0 0 8px; padding: 0; list-style: none; max-height: 240px; overflow: auto; }
+.changelist-filter-form ul.filter-options li { list-style: none; margin: 0; padding: 2px 0; }
+.changelist-filter-form .count { color: var(--body-quiet-color); }
+.changelist-filter-form .filter-form-actions { display: flex; gap: 10px; align-items: center; }
+.changelist-filter-form input[type=submit] { padding: 6px 12px; }
 .related-widget-wrapper-links { display: inline-flex; gap: 6px; align-items: center; align-self: center; }
 .related-widget-wrapper-link { display: inline-flex; padding: 2px; border-radius: 4px; color: var(--link-fg); }
 .related-widget-wrapper-link:not([href]) { opacity: .3; cursor: default; }

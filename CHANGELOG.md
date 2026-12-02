@@ -24,6 +24,13 @@
   `action()` takes `confirm` (asked by `admin.js`, or on the new themable `ActionConfirmationPage` without
   JavaScript), `primary` and `icon`; `permissions` are checked with `has<P>Permission(c, obj)`. Themes get
   `ObjectAction`s on `ResultRow.actions`, `ChangeFormPageProps.detailActions` and `SubmitRowView.actions`.
+- List filters to opt into in `listFilter`: `DateRangeFilter` (the date filter's presets plus a custom
+  `<field>__from` / `<field>__to` range, both inclusive), `NumericRangeFilter` (`<field>__gte` / `<field>__lte`),
+  `MultipleChoicesFilter` (`<field>__in`) and `MultipleRelatedFilter` (`<field>__<target>__in`; FK, M2M or
+  reverse), the multiple ones with per-value counts over the admin's queryset. Values may repeat or be
+  comma-separated and survive paging and sorting. Bad input is ignored with a warning message (and
+  `ListFilter.errors`). Each filter has a `form(cl)`: a `FilterForm` on `ChangeListFilterView.form` for themes,
+  rendered by the default theme as a small GET form in the filter sidebar (`FilterFormView`).
 
 ## 0.1.0-alpha.2
 

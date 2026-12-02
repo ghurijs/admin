@@ -1502,7 +1502,8 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
       : null
     const canChange = await this.hasChangePermission(c)
     const filters = []
-    for (const spec of cl.filterSpecs) filters.push({ title: spec.title, choices: await spec.choices(cl) })
+    for (const spec of cl.filterSpecs)
+      filters.push({ title: spec.title, choices: await spec.choices(cl), form: spec.form(cl) })
     const title = canChange
       ? `Select ${this.opts.verboseName} to change`
       : `Select ${this.opts.verboseName} to view`
