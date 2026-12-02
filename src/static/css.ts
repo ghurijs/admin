@@ -346,7 +346,8 @@ fieldset .fieldBox { float: left; margin-right: 20px; }
 .errors .select-search-toggle { border-color: var(--error-fg); }
 .select-search-panel { position: fixed; z-index: 1000; width: max-content; max-width: min(36em, calc(100vw - 8px)); padding: 6px; background: var(--body-bg); border: 1px solid var(--border-color); border-radius: 4px; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
 .select-search-panel input[type=search] { display: block; width: 100%; margin: 0 0 6px; }
-.select-search-list { margin: 0; padding: 0; max-height: 16rem; overflow-y: auto; }
+/* Two classes, so "form .aligned ul" (160px left margin for radio lists) does not indent the options. */
+.select-search-panel .select-search-list { margin: 0; padding: 0; max-height: 16rem; overflow-y: auto; }
 .select-search-list li { list-style: none; padding: 5px 8px; border-radius: 3px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .8125rem; line-height: 1.25rem; }
 .select-search-list li[aria-selected=true] { font-weight: bold; }
 .select-search-list li.active { background: var(--secondary); color: #fff; }
