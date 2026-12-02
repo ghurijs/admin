@@ -33,6 +33,8 @@ export interface ResultRow {
   hidden?: Child
   /** Row actions (`actionsRow`) the user may run on this object. */
   actions?: ObjectAction[]
+  /** The object's delete page when the user may delete it (`hasDeletePermission(c, obj)`), else null. */
+  deleteUrl?: string | null
 }
 
 /**

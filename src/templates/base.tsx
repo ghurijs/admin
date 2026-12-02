@@ -3,6 +3,7 @@ import type { RequestUser } from '@ghuri/core'
 import type { Context } from 'hono'
 import type { Child } from 'hono/jsx'
 import type { Message } from '../messages'
+import type { AdminSite } from '../site'
 import type { AdminTheme } from '../theme'
 
 export interface ModelEntry {
@@ -53,6 +54,8 @@ export interface AdminContext {
   isPopup: boolean
   /** The site's active theme: compose pages through it (`<ctx.theme.Page …>`). */
   theme: AdminTheme
+  /** The admin site rendering the page (`ctx.site.getModelAdmin(model)` reaches any registered ModelAdmin). */
+  site: AdminSite
 }
 
 export interface Crumb {

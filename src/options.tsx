@@ -333,7 +333,10 @@ export abstract class BaseModelAdmin<M extends BaseModel = any> {
       if (hint.min !== undefined && hint.min > Number.MIN_SAFE_INTEGER) opts.attrs!.min = hint.min
       if (hint.max !== undefined && hint.max < Number.MAX_SAFE_INTEGER) opts.attrs!.max = hint.max
     }
-    if (widget === 'file' && hint.accept) opts.attrs!.accept = hint.accept
+    if (widget === 'file') {
+      if (hint.accept) opts.attrs!.accept = hint.accept
+      opts.meta = { ...opts.meta, file: fileWidgetInfo(dbField, hint) }
+    }
     if (f.manyToMany) {
       const qs = this.getFieldQueryset(c, dbField)
       opts.queryset = qs
@@ -442,6 +445,8 @@ export abstract class BaseModelAdmin<M extends BaseModel = any> {
 
   /** Load the selected options of autocomplete widgets and the labels of raw id widgets. */
   protected async prepareRelatedWidgets(c: Context, form: ModelForm): Promise<void> {
+    // Every admin form (change form, inline rows, listEditable rows) passes through here.
+    form.modelAdmin = this
     for (const f of form.fields.values()) {
       const related = await relatedWidgetInfo(c, this.adminSite, f)
       if (related) f.meta.related = related
@@ -582,6 +587,31 @@ async function readFormData(c: Context): Promise<FormDataLike> {
     return (await c.req.formData()) as unknown as FormDataLike
   } catch {
     return { get: () => null, getAll: () => [], has: () => false }
+  }
+}
+
+/**
+ * Limits of a file / image field that a theme can print ("PDF or image, up to …"): only what the field
+ * declares. `@ghuri/storage` has no file-size validator, so there is no size limit to report.
+ */
+export interface FileWidgetInfo {
+  /** The field's `accept` option (`'image/*'` for ImageField), or null. */
+  accept: string | null
+  /** Extensions every `FileExtensionValidator` on the field allows (lower case, no dot), or null for any. */
+  allowedExtensions: string[] | null
+}
+
+function fileWidgetInfo(dbField: Field<any, any>, hint: Record<string, any>): FileWidgetInfo {
+  let allowed: string[] | null = null
+  for (const v of [...((dbField as any).defaultValidators ?? []), ...((dbField as any).validators ?? [])]) {
+    const exts =
+      v && typeof v === 'object' && v.code === 'invalid_extension' ? v.allowedExtensions : undefined
+    if (!Array.isArray(exts)) continue
+    allowed = allowed === null ? [...exts] : allowed.filter((e) => exts.includes(e))
+  }
+  return {
+    accept: typeof hint.accept === 'string' && hint.accept ? hint.accept : null,
+    allowedExtensions: allowed,
   }
 }
 
@@ -1365,7 +1395,11 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
     const { PopupResponsePage } = this.adminSite.getTheme()
     return this.adminSite.render(
       c,
-      <PopupResponsePage response={response} staticUrl={(name) => this.adminSite.staticUrl(name)} />,
+      <PopupResponsePage
+        site={this.adminSite}
+        response={response}
+        staticUrl={(name) => this.adminSite.staticUrl(name)}
+      />,
     )
   }
 
@@ -1485,16 +1519,21 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
 
     const ctx = await this.adminSite.eachContext(c)
     const { headers, rows } = await this.buildResults(c, cl, listEditableForms)
-    if (this.actionsRow.length && !cl.isPopup) {
+    if (!cl.isPopup) {
       const preserved = cl.preservedFilters()
       for (let i = 0; i < rows.length; i++) {
         const obj = cl.resultList[i] as M
-        rows[i].actions = this.objectActionViews(
-          await this.getObjectActions(c, 'row', obj),
-          obj,
-          'row',
-          preserved,
-        )
+        if (this.actionsRow.length) {
+          rows[i].actions = this.objectActionViews(
+            await this.getObjectActions(c, 'row', obj),
+            obj,
+            'row',
+            preserved,
+          )
+        }
+        rows[i].deleteUrl = (await this.hasDeletePermission(c, obj))
+          ? this.addPreservedFilters(this.url('delete', obj), preserved)
+          : null
       }
     }
     const addUrl = (await this.hasAddPermission(c))

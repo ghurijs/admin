@@ -471,6 +471,7 @@ export class AdminSite {
       },
       assets: this.assets(),
       isPopup: false,
+      site: this,
       theme: this.getTheme(),
     }
   }
@@ -745,7 +746,7 @@ export class AdminSite {
     }))
     if (c.req.header('hx-request')) {
       const { AutocompleteResults } = this.getTheme()
-      return this.render(c, <AutocompleteResults results={results} page={page} more={more} />)
+      return this.render(c, <AutocompleteResults site={this} results={results} page={page} more={more} />)
     }
     return json(c, { results, pagination: { more } })
   }
