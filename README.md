@@ -248,6 +248,32 @@ resolve it to an array (return `{ qs }` from async code instead).
 Query-string lookups on local fields (`?views__gte=100`) work like Django; lookups that span relations are
 only allowed for paths listed in `listFilter` / `dateHierarchy` (`lookupAllowed()`), others redirect to `?e=1`.
 
+### Range and multiple-choice filters
+
+Four filters (after django-unfold) render a small GET form in the filter sidebar, so they work without
+JavaScript:
+
+```ts
+import { DateRangeFilter, MultipleChoicesFilter, MultipleRelatedFilter, NumericRangeFilter } from '@ghuri/admin'
+
+class PostAdmin extends ModelAdmin<Post> {
+  listFilter = [
+    ['createdAt', DateRangeFilter],       // presets + ?createdAt__from=2026-12-01&createdAt__to=2026-12-15
+    ['views', NumericRangeFilter],        // ?views__gte=100&views__lte=500 ("At least" / "At most")
+    ['status', MultipleChoicesFilter],    // ?status__in=draft&status__in=published (or draft,published)
+    ['tags', MultipleRelatedFilter],      // ?tags__id__in=1,2 (FK, M2M or reverse relations)
+  ]
+}
+```
+
+- `DateRangeFilter` keeps the date filter's presets and adds a custom range; both ends are inclusive dates.
+- The multiple-choice filters show how many objects have each value (counted over the admin's queryset).
+- Values survive paging, sorting and search. Bad input (an invalid date, a non-number, an unknown choice, a
+  reversed range) is ignored with a warning message, and listed in the filter's `errors`.
+- Themes get each filter's `FilterForm` on `ChangeListPageProps.filters[i].form` (inputs, checkbox options with
+  counts, the hidden fields that carry the rest of the query, the "clear" link). Write your own form filter by
+  overriding `form(cl)` on a `ListFilter`.
+
 ## Actions
 
 An action receives the ModelAdmin, the request context and the selected QuerySet. Return nothing (the user is
@@ -284,6 +310,44 @@ class PostAdmin extends ModelAdmin<Post> {
   on them. `admin.site.disableAction('delete_selected')` removes it everywhere (name it in `actions` to
   re-enable it for one admin); `admin.site.addAction(fn, name)` adds a site-wide action.
 - "Select all N" (select across pages) is supported.
+
+### Actions on one object
+
+After django-unfold, three lists offer actions for a single object. Each entry is a method name or an
+`action()` function:
+
+```ts
+class PostAdmin extends ModelAdmin<Post> {
+  actionsRow = ['publish', exportJson]       // a button in every changelist row
+  actionsDetail = ['publish', 'sendTest']    // the change page's object tools
+  actionsSubmitLine = ['saveAndPublish']     // submit-row buttons: save the form, then run the action
+
+  @action({ description: 'Publish now', permissions: ['change'], primary: true, icon: 'rocket' })
+  async publish(c: Context, objectId: string) {
+    await Post.objects.filter({ pk: objectId }).update({ published: true })
+  }
+
+  @action({ description: 'Send test email', confirm: 'Send a test email to yourself?' })
+  async sendTest(c: Context, objectId: string) {
+    await this.messageUser(c, 'Sent.')
+  }
+
+  @action({ description: 'Save and publish', permissions: ['change'] })
+  async saveAndPublish(c: Context, obj: Post) {
+    obj.published = true
+    await obj.save()
+  }
+}
+```
+
+- Row and detail actions get `(c, objectId)` and run by a CSRF-checked POST to `<id>/actions/<name>/`;
+  submit-line actions get `(c, obj)` after the form saved it. Return a `Response` (a download, say) or nothing
+  to go back where the user started, with the action's messages or a default one.
+- `permissions` work as for bulk actions, checked with `hasXPermission(c, obj)`; actions the user may not run
+  are not shown, and posting one answers 403.
+- `confirm: true | 'question'` asks first: `admin.js` uses `confirm()`, and without JavaScript the server shows
+  a confirmation page (submit-line actions only ask with JavaScript, so the typed form is never lost).
+- `primary` and `icon` are hints for themes; the default theme marks primary actions as default buttons.
 
 ## Inlines
 
@@ -345,6 +409,41 @@ class EventAdmin extends ModelAdmin<Event> {
   }
 }
 ```
+
+### Related objects: add, change, delete and view links
+
+Select, multi-select, filter and autocomplete widgets of a FK or M2M whose model is registered on the same
+site get Django's related-object links: add ("+"), change (pencil), delete (×) and view (eye). Each needs the
+related admin's permission; change, delete and view need a selected value and a single-valued field, and
+`CASCADE` foreign keys get no delete link. With JavaScript the links open the related form in a popup window
+and the new, renamed or deleted object is reflected in the widget (searchable selects and autocomplete
+widgets included); without it they are ordinary links. Raw id fields keep their own lookup link.
+
+Turn a link off for a field type or one field (Django's `RelatedFieldWidgetWrapper` arguments):
+
+```ts
+class PostAdmin extends ModelAdmin<Post> {
+  formfieldOverrides = { ForeignKey: { canAddRelated: false } }   // canChangeRelated, canDeleteRelated, canViewRelated
+  formfieldForDbField(c, dbField) {
+    const ff = super.formfieldForDbField(c, dbField)
+    if (ff && dbField.name === 'author') ff.canDeleteRelated = false
+    return ff
+  }
+}
+```
+
+Popups follow Django's protocol: `?_popup=1` on the add, change and delete pages hides the site chrome and is
+kept through the form post, `_to_field` names the field the widget's values refer to (only the primary key
+or a field some registered FK / M2M targets; otherwise 400), and after saving or deleting the popup answers
+with a page whose `popup_response.js` posts this to `window.opener` and to `window.parent`, same origin only:
+
+```ts
+{ type: 'ghuri:admin:popup-response', action: 'add' | 'change' | 'delete', value: string, obj: string, newValue?: string }
+```
+
+`value` is the object's `_to_field` value (for `change`, the value before saving; `newValue` after), `obj` its
+label. A theme can host the form in an iframe or drawer instead (`field.meta.related.addUrl` plus
+`popupQuery`) and listen for the message (check `event.origin` and `event.source`).
 
 Lower level: `getFormFields(c, obj, fieldNames?)` returns `FormField`s (override to add virtual fields, as
 `UserAdmin` does for its password fields), `formfieldForDbField(c, field)` builds one, and
@@ -487,7 +586,15 @@ theme). `site.getTheme()` returns the theme a site renders with: its own `theme`
 | `DeleteConfirmationPage`, `DeleteSelectedConfirmationPage` | delete confirmations (the second defaults to the first with `bulk`) | `DeleteConfirmationPageProps` |
 | `Fieldset`, `InlineFormset`, `SubmitRow` | form fragments | `FieldsetProps`, `InlineFormsetProps`, `SubmitRowProps` |
 | `Widget`, `ErrorList` | one field's input (also `listEditable` cells), an error list | `WidgetProps`, `ErrorListProps` |
+| `RelatedFieldWidgetWrapper` | the add / change / delete / view links beside a FK or M2M widget | `RelatedFieldWidgetWrapperProps` |
 | `AutocompleteResults` | the autocomplete endpoint's htmx fragment | `AutocompleteResultsProps` |
+| `PopupResponsePage` | what a related-object popup answers with after saving or deleting | `PopupResponsePageProps` |
+| `ActionConfirmationPage` | a row / detail action's `confirm` question without JavaScript | `ActionConfirmationPageProps` |
+
+The data themes need for the newer features sits on the props: `field.meta.related` (`RelatedWidgetInfo`),
+`ResultRow.actions`, `ChangeFormPageProps.detailActions` and `SubmitRowView.actions` (`ObjectAction`), and
+`ChangeListFilterView.form` (`FilterForm`). `FieldWidget` renders a widget with its related links (use it in a
+custom `Fieldset`), `FilterFormView` a filter form.
 
 Pages receive `ctx` (`AdminContext`: user, available apps, URLs, CSRF token, messages, `ctx.urls.static(name)`
 and `ctx.theme`). `CsrfInput` and `fieldId` are exported for skins. `createTheme(overrides, base)` extends another
@@ -580,8 +687,13 @@ expect(res.status).toBe(302)
   Django's default formats (`Jan. 5, 2024, 3:04 p.m.`) in `TIME_ZONE`.
 - Templates are JSX components, not overridable template files; customize through options, hooks, CSS
   (`ADMIN_ASSETS.css`) and custom views.
-- No "+" related-object popups, no `jsi18n`, no `view_on_site` redirect view (links go straight to
-  `getAbsoluteUrl()`), no "show facets", no `@` full-text search (treated as `icontains`).
+- No `jsi18n`, no `view_on_site` redirect view (links go straight to `getAbsoluteUrl()`), no "show facets", no
+  `@` full-text search (treated as `icontains`).
+- Related-object popups report back with `postMessage` (also to a parent frame) instead of calling functions
+  on `window.opener`; radio-select FKs get no related links; the popup response of an add carries
+  `action: 'add'`.
+- Single-object actions (`actionsRow`, `actionsDetail`, `actionsSubmitLine`) and the range / multiple-choice
+  filters come from django-unfold, not Django.
 - Autocomplete is a search box + select powered by htmx (no Select2).
 - Delete confirmations don't list auto-created M2M through rows.
 - Logout is POST-only (as in Django 5).
