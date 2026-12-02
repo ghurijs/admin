@@ -8,7 +8,7 @@ cascaded objects, object history, user and group management. Server-rendered wit
 Django's admin (light and dark), progressively enhanced with a little JavaScript and htmx. Runs on Cloudflare
 Workers (D1, R2) and on Node (Postgres, SQLite) with the same code.
 
-> Status: alpha (`0.1.0-alpha.2`). APIs may change.
+> Status: alpha (`0.1.0-alpha.3`). APIs may change.
 
 ```bash
 npm install @ghuri/admin@next

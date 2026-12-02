@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.3
 
 - Related-object links (Django's `RelatedFieldWidgetWrapper`): select, select-multiple, filter-horizontal/vertical
   and autocomplete widgets of a FK / M2M whose model is registered on the same site get add / change / delete /
