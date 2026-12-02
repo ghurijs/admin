@@ -27,9 +27,11 @@ import {
 } from './templates/changeform'
 import { type ChangeListPageProps, ChangeListPage as DefaultChangeListPage } from './templates/changelist'
 import {
+  type ActionConfirmationPageProps,
   type AppIndexPageProps,
   type AutocompleteResultsProps,
   type DatabaseErrorPageProps,
+  ActionConfirmationPage as DefaultActionConfirmationPage,
   AppIndexPage as DefaultAppIndexPage,
   AutocompleteResults as DefaultAutocompleteResults,
   DatabaseErrorPage as DefaultDatabaseErrorPage,
@@ -111,6 +113,8 @@ export interface AdminTheme {
   /** The `delete_selected` action's confirmation (same props, `bulk: true`). */
   DeleteSelectedConfirmationPage: AdminComponent<DeleteConfirmationPageProps>
   HistoryPage: AdminComponent<HistoryPageProps>
+  /** Confirmation of a row / detail action with `confirm`, when JavaScript did not ask already. */
+  ActionConfirmationPage: AdminComponent<ActionConfirmationPageProps>
 
   // ---- form fragments ----
   Fieldset: AdminComponent<FieldsetProps>
@@ -158,6 +162,7 @@ export const defaultTheme: AdminTheme = Object.freeze({
   DeleteConfirmationPage: DefaultDeleteConfirmationPage,
   DeleteSelectedConfirmationPage: DefaultDeleteSelectedConfirmationPage,
   HistoryPage: DefaultHistoryPage,
+  ActionConfirmationPage: DefaultActionConfirmationPage,
   Fieldset: DefaultFieldset,
   InlineFormset: DefaultInlineFormset,
   SubmitRow: DefaultSubmitRow,

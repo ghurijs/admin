@@ -3,6 +3,7 @@ import type { Child } from 'hono/jsx'
 import type { ChangeList } from '../changelist'
 import { ALL_VAR, PAGE_VAR, SEARCH_VAR } from '../changelist'
 import type { FilterChoice } from '../filters'
+import type { ObjectAction } from '../options'
 import { type AdminContext, type Crumb, CsrfInput } from './base'
 
 export interface ResultHeader {
@@ -30,6 +31,30 @@ export interface ResultRow {
   pk: string
   cells: ResultCell[]
   hidden?: Child
+  /** Row actions (`actionsRow`) the user may run on this object. */
+  actions?: ObjectAction[]
+}
+
+/**
+ * A row action: a submit button of the changelist form posting to the action's URL (no nested forms; the
+ * changelist form carries the CSRF token). `data-confirm` makes admin.js ask first; without JavaScript the
+ * server shows a confirmation page.
+ */
+export function RowActionButton({ action }: { action: ObjectAction }) {
+  return (
+    <button
+      type="submit"
+      formaction={action.url ?? undefined}
+      formmethod="post"
+      formnovalidate
+      class={`button row-action${action.primary ? ' default' : ''}`}
+      name="_row_action"
+      value={action.name}
+      data-confirm={action.confirm ?? undefined}
+    >
+      {action.description}
+    </button>
+  )
 }
 
 export interface ChangeListFilterView {
@@ -179,6 +204,7 @@ function Actions({ props, index }: { props: ChangeListPageProps; index: number }
 function ResultsTable({ props }: { props: ChangeListPageProps }) {
   if (!props.rows.length && !props.headers.length) return null
   const { ErrorList } = props.ctx.theme
+  const withActions = props.rows.some((r) => r.actions?.length)
   return (
     <div class="results">
       <table id="result_list">
@@ -236,6 +262,14 @@ function ResultsTable({ props }: { props: ChangeListPageProps }) {
                 </th>
               ),
             )}
+            {withActions ? (
+              <th scope="col" class="column-actions">
+                <div class="text">
+                  <span>Actions</span>
+                </div>
+                <div class="clear"></div>
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -256,6 +290,13 @@ function ResultsTable({ props }: { props: ChangeListPageProps }) {
                   </td>
                 )
               })}
+              {withActions ? (
+                <td class="field-actions">
+                  {(row.actions ?? []).map((a) => (
+                    <RowActionButton action={a} />
+                  ))}
+                </td>
+              ) : null}
               {row.hidden}
             </tr>
           ))}

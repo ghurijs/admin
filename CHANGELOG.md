@@ -16,6 +16,14 @@
   (`DisallowedModelAdminToField`, 400). The default theme opens the links in a popup window and adds, renames or
   removes the option in the opener's widget (including searchable selects and autocomplete widgets).
 - `responseDelete(c, objDisplay, objId?)` takes the deleted object's id (used for popups).
+- Single-object actions, after django-unfold: `actionsRow` (a button per changelist row), `actionsDetail` (the
+  change page's object tools) and `actionsSubmitLine` (submit-row buttons that save, then run the action). Each
+  is a list of method names or `action()` functions; row / detail actions get `(c, objectId)` and run by POST
+  (CSRF-checked) to the new `<id>/actions/<name>/` URL, submit-line actions get `(c, obj)` after the save.
+  Return a Response, or nothing to go back with a message (a default one when the action queued none).
+  `action()` takes `confirm` (asked by `admin.js`, or on the new themable `ActionConfirmationPage` without
+  JavaScript), `primary` and `icon`; `permissions` are checked with `has<P>Permission(c, obj)`. Themes get
+  `ObjectAction`s on `ResultRow.actions`, `ChangeFormPageProps.detailActions` and `SubmitRowView.actions`.
 
 ## 0.1.0-alpha.2
 

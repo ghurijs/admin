@@ -1,5 +1,6 @@
 // Index, app index, login/logout, password change, delete confirmations and history pages.
 import type { Child } from 'hono/jsx'
+import type { ObjectAction } from '../options'
 import type { PopupResponse } from '../related'
 import { type AdminContext, type Crumb, CsrfInput } from './base'
 
@@ -541,5 +542,55 @@ export function PopupResponsePage({ response, staticUrl }: PopupResponsePageProp
       </head>
       <body></body>
     </html>
+  )
+}
+
+export interface ActionConfirmationPageProps {
+  ctx: AdminContext
+  title: string
+  breadcrumbs: Crumb[]
+  bodyClass: string
+  /** The row / detail action about to run (`action.confirm` is the question). */
+  action: ObjectAction
+  objectName: string
+  objectRepr: string
+  /** POST here with `hidden` to run it. */
+  formAction: string
+  hidden: Array<[string, string]>
+  cancelUrl: string
+  currentModel?: unknown
+}
+
+/** Confirmation of a row / detail action with `confirm` (shown when JavaScript did not confirm already). */
+export function ActionConfirmationPage(p: ActionConfirmationPageProps) {
+  const { Page } = p.ctx.theme
+  return (
+    <Page
+      ctx={p.ctx}
+      title={p.title}
+      bodyClass={p.bodyClass}
+      breadcrumbs={p.breadcrumbs}
+      navSidebar
+      currentModel={p.currentModel}
+    >
+      <div class="delete-confirmation">
+        <p>{p.action.confirm}</p>
+        <p>
+          {p.objectName}: <strong>{p.objectRepr}</strong>
+        </p>
+        <form method="post" action={p.formAction}>
+          <CsrfInput token={p.ctx.csrfToken} />
+          <div>
+            {p.hidden.map(([k, v]) => (
+              <input type="hidden" name={k} value={v} />
+            ))}
+            <input type="submit" value="Yes, I’m sure" />{' '}
+            <a href={p.cancelUrl} class="button cancel-link">
+              No, take me back
+            </a>
+          </div>
+        </form>
+      </div>
+    </Page>
   )
 }

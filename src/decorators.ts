@@ -21,6 +21,15 @@ export interface ActionOptions {
   description?: string
   /** Required permissions: `'add' | 'change' | 'delete' | 'view'` or a custom name `x` checked by `hasXPermission(c)`. */
   permissions?: string[]
+  /**
+   * Single-object actions (`actionsRow` / `actionsDetail` / `actionsSubmitLine`): ask before running.
+   * `true` uses a default question; a string is the question.
+   */
+  confirm?: string | boolean
+  /** Single-object actions: the main action (themes may render it filled). */
+  primary?: boolean
+  /** Single-object actions: an icon name themes may use (the default theme ignores it). */
+  icon?: string
 }
 
 export const DISPLAY = Symbol.for('ghuri.admin.display')

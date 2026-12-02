@@ -69,8 +69,16 @@ async function decodeCookie(raw: string | undefined): Promise<Array<[number, str
   }
 }
 
+const ADDED = Symbol.for('ghuri.admin.messagesAdded')
+
+/** How many messages were queued during this request. */
+export function messagesAdded(c: Context): number {
+  return (c as any)[ADDED] ?? 0
+}
+
 /** Queue a message for the next page the user sees. */
 export async function addMessage(c: Context, level: MessageLevel, message: string): Promise<void> {
+  ;(c as any)[ADDED] = ((c as any)[ADDED] ?? 0) + 1
   const entry: [number, string] = [levelOf(level), String(message)]
   const s = session(c)
   if (s && typeof s.get === 'function') {

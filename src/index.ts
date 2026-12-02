@@ -111,8 +111,13 @@ export {
   InlineModelAdmin,
   ModelAdmin,
   normalizeFieldsets,
+  type ObjectAction,
+  type ObjectActionFunction,
   type ResolvedAction,
+  type ResolvedObjectAction,
   StackedInline,
+  SUBMIT_ACTION_VAR,
+  type SubmitLineActionFunction,
   TabularInline,
   VERTICAL,
 } from './options'
@@ -169,6 +174,7 @@ export type {
   ResultRow,
 } from './templates/changelist'
 export type {
+  ActionConfirmationPageProps,
   AppIndexPageProps,
   AutocompleteResult,
   AutocompleteResultsProps,
