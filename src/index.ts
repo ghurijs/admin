@@ -29,10 +29,12 @@ export {
   type ChangeListOptions,
   ERROR_FLAG,
   IncorrectLookupParameters,
+  IS_POPUP_VAR,
   type ListFilterItem,
   ORDER_VAR,
   PAGE_VAR,
   SEARCH_VAR,
+  TO_FIELD_VAR,
 } from './changelist'
 export {
   type ActionOptions,
@@ -115,6 +117,14 @@ export {
   VERTICAL,
 } from './options'
 export {
+  DisallowedModelAdminToField,
+  fillRelatedUrl,
+  POPUP_RESPONSE_MESSAGE,
+  type PopupResponse,
+  RELATED_PK_PLACEHOLDER,
+  type RelatedWidgetInfo,
+} from './related'
+export {
   type AdminAssetsSetting,
   AdminSite,
   type AdminSiteOptions,
@@ -174,9 +184,16 @@ export type {
   PasswordChangeDonePageProps,
   PasswordFormField,
   PasswordFormPageProps,
+  PopupResponsePageProps,
   RecentAction,
 } from './templates/pages'
-export { type ErrorListProps, fieldId, type WidgetProps } from './templates/widgets'
+export {
+  type ErrorListProps,
+  FieldWidget,
+  fieldId,
+  type RelatedFieldWidgetWrapperProps,
+  type WidgetProps,
+} from './templates/widgets'
 export {
   type AdminComponent,
   type AdminStaticFile,

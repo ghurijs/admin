@@ -95,6 +95,7 @@ export const ADMIN_JS = `
         initPrepopulated(row);
         initAutocomplete(row);
         initSearchableSelects(row);
+        initRelatedLinks(row);
         refresh();
       });
       function renumber() {
@@ -255,6 +256,71 @@ export const ADMIN_JS = `
     });
   }
 
+  // ---- related-object popups (Django's RelatedObjectLookups.js) ------------------------------------
+  var QUOTE_RE = /[:/_#?;@&=+$,"[\\]<>%\\n\\\\]/g;
+  function quote(v) { return String(v).replace(QUOTE_RE, function (ch) { var h = ch.charCodeAt(0).toString(16).toUpperCase(); return '_' + (h.length < 2 ? '0' + h : h); }); }
+  var relatedPopups = [];
+  function relatedSelect(wrapper) { return wrapper.querySelector('select'); }
+  function updateRelatedLinks(wrapper) {
+    var select = relatedSelect(wrapper);
+    var value = select && !select.multiple ? select.value : '';
+    $('.related-widget-wrapper-link[data-href-template]', wrapper).forEach(function (a) {
+      if (value) { a.setAttribute('href', a.dataset.hrefTemplate.replace('__fk__', quote(value))); a.removeAttribute('aria-disabled'); }
+      else { a.removeAttribute('href'); a.setAttribute('aria-disabled', 'true'); }
+    });
+  }
+  function initRelatedLinks(root) {
+    $('.related-widget-wrapper[data-popup-query]', root).forEach(function (wrapper) {
+      if (wrapper.dataset.relatedInit) return;
+      wrapper.dataset.relatedInit = '1';
+      var select = relatedSelect(wrapper);
+      if (select) select.addEventListener('change', function () { updateRelatedLinks(wrapper); });
+      wrapper.addEventListener('click', function (e) {
+        var a = e.target.closest('.related-widget-wrapper-link');
+        if (!a || !wrapper.contains(a)) return;
+        e.preventDefault();
+        var href = a.getAttribute('href');
+        if (!href) return;
+        var url = href + (href.indexOf('?') === -1 ? '?' : '&') + wrapper.dataset.popupQuery;
+        var win = window.open(url, 'related_' + (select ? select.id : 'popup') + '_' + Date.now(), 'height=600,width=1000,resizable=yes,scrollbars=yes');
+        if (!win) { window.location.href = href; return; }
+        win.focus();
+        relatedPopups.push({ win: win, select: select, wrapper: wrapper });
+      });
+    });
+  }
+  function applyPopupResponse(select, data) {
+    if (!select) return;
+    var options = Array.prototype.slice.call(select.options);
+    if (data.action === 'add') {
+      var existing = options.filter(function (o) { return o.value === data.value; })[0];
+      if (!select.multiple) options.forEach(function (o) { o.selected = false; });
+      if (existing) { existing.text = data.obj; existing.selected = true; }
+      else select.appendChild(new Option(data.obj, data.value, true, true));
+    } else if (data.action === 'change') {
+      options.forEach(function (o) {
+        if (o.value !== data.value) return;
+        o.text = data.obj; o.title = data.obj;
+        if (data.newValue !== undefined) o.value = data.newValue;
+      });
+    } else if (data.action === 'delete') {
+      options.forEach(function (o) { if (o.value === data.value) o.remove(); });
+    }
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  window.addEventListener('message', function (e) {
+    if (e.origin !== window.location.origin) return;
+    var data = e.data;
+    if (!data || data.type !== 'ghuri:admin:popup-response') return;
+    for (var i = 0; i < relatedPopups.length; i++) {
+      if (relatedPopups[i].win !== e.source) continue;
+      var entry = relatedPopups.splice(i, 1)[0];
+      applyPopupResponse(entry.select, data);
+      updateRelatedLinks(entry.wrapper);
+      return;
+    }
+  });
+
   // ---- nav sidebar --------------------------------------------------------------------------------
   function initNavSidebar() {
     var toggle = document.getElementById('toggle-nav-sidebar');
@@ -287,7 +353,7 @@ export const ADMIN_JS = `
 
   function init() {
     initActions(); initPrepopulated(document); initInlines(); initSelectFilters(); initAutocomplete(document);
-    initSearchableSelects(document);
+    initSearchableSelects(document); initRelatedLinks(document);
     initNavSidebar(); initCancelLinks();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

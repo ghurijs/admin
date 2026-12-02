@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Related-object links (Django's `RelatedFieldWidgetWrapper`): select, select-multiple, filter-horizontal/vertical
+  and autocomplete widgets of a FK / M2M whose model is registered on the same site get add / change / delete /
+  view links, each only with the related admin's permission (change / delete / view only for single values;
+  no delete link for `CASCADE` foreign keys). Turn a link off with the new `FormField` options `canAddRelated`,
+  `canChangeRelated`, `canDeleteRelated`, `canViewRelated` (through `formfieldOverrides` or
+  `formfieldForDbField()`). The data is on `field.meta.related` (`RelatedWidgetInfo`), rendered by the new
+  themable `RelatedFieldWidgetWrapper`; `FieldWidget` renders a widget with its links.
+- Related-object popups: `_popup=1` on the add, change and delete views renders them without the site chrome
+  (body class `popup`), keeps `_popup` / `_to_field` through the post, and answers with the new themable
+  `PopupResponsePage`, whose `popup_response.js` posts `{ type: 'ghuri:admin:popup-response', action, value, obj,
+  newValue? }` to `window.opener` and `window.parent` (same origin). `_to_field` is validated as in Django
+  (`DisallowedModelAdminToField`, 400). The default theme opens the links in a popup window and adds, renames or
+  removes the option in the opener's widget (including searchable selects and autocomplete widgets).
+- `responseDelete(c, objDisplay, objId?)` takes the deleted object's id (used for popups).
+
 ## 0.1.0-alpha.2
 
 - Fixed: on screens wider than 1024px the options of a searchable select were pushed about 170px to the right

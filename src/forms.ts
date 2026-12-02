@@ -97,6 +97,15 @@ export interface FormFieldOptions {
   /** Not saved to the model instance (e.g. password confirmation fields). */
   virtual?: boolean
   emptyLabel?: string
+  /**
+   * Related-object links beside a FK / M2M widget (Django's `RelatedFieldWidgetWrapper` kwargs). Each is shown
+   * only when the related model's admin grants the permission; `false` hides it regardless (e.g. through
+   * `formfieldOverrides: { ForeignKey: { canAddRelated: false } }`).
+   */
+  canAddRelated?: boolean
+  canChangeRelated?: boolean
+  canDeleteRelated?: boolean
+  canViewRelated?: boolean
 }
 
 /** One input of an admin form (Django's forms.Field + widget). */
@@ -119,6 +128,10 @@ export class FormField {
   validators: Array<(value: unknown, form: ModelForm) => void | Promise<void>>
   virtual: boolean
   emptyLabel: string
+  canAddRelated?: boolean
+  canChangeRelated?: boolean
+  canDeleteRelated?: boolean
+  canViewRelated?: boolean
 
   constructor(opts: FormFieldOptions) {
     this.name = opts.name
@@ -139,6 +152,10 @@ export class FormField {
     this.validators = [...(opts.validators ?? [])]
     this.virtual = opts.virtual ?? false
     this.emptyLabel = opts.emptyLabel ?? '---------'
+    this.canAddRelated = opts.canAddRelated
+    this.canChangeRelated = opts.canChangeRelated
+    this.canDeleteRelated = opts.canDeleteRelated
+    this.canViewRelated = opts.canViewRelated
   }
 
   get multiple(): boolean {

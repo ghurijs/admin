@@ -21,7 +21,9 @@ import {
   type ChangeListOptions,
   ERROR_FLAG,
   IncorrectLookupParameters,
+  IS_POPUP_VAR,
   type ListFilterItem,
+  TO_FIELD_VAR,
 } from './changelist'
 import { getActionOptions } from './decorators'
 import {
@@ -46,11 +48,20 @@ import {
 } from './forms'
 import { addMessage, type MessageLevel, SUCCESS, WARNING } from './messages'
 import { ADDITION, CHANGE, type ChangeMessageEntry, DELETION, LogEntry } from './models'
+import {
+  DisallowedModelAdminToField,
+  isPopupRequest,
+  type PopupResponse,
+  relatedWidgetInfo,
+  requestToField,
+  toFieldAllowed,
+} from './related'
 import type { AdminSite } from './site'
 import type { Crumb } from './templates/base'
 import type { AdminFieldView, FieldsetView, InlineFormView, InlineView } from './templates/changeform'
 import type { ResultCell, ResultHeader, ResultRow } from './templates/changelist'
 import type { DeletedTree } from './templates/pages'
+import { FieldWidget } from './templates/widgets'
 import {
   capfirst,
   formatDateTime,
@@ -385,6 +396,9 @@ export abstract class BaseModelAdmin<M extends BaseModel = any> {
   /** Load the selected options of autocomplete widgets and the labels of raw id widgets. */
   protected async prepareRelatedWidgets(c: Context, form: ModelForm): Promise<void> {
     for (const f of form.fields.values()) {
+      const related = await relatedWidgetInfo(c, this.adminSite, f)
+      if (related) f.meta.related = related
+      else delete f.meta.related
       if (!f.widget.startsWith('autocomplete') && !f.widget.startsWith('raw-id')) continue
       const mf = f.modelField as any
       if (!mf) continue
@@ -1006,6 +1020,13 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
 
   /** Response after adding (Django's `response_add`). */
   async responseAdd(c: Context, obj: M, data: FormDataLike): Promise<Response> {
+    if (isPopupRequest(c, data)) {
+      return this.responsePopup(c, {
+        action: 'add',
+        value: this.popupValue(c, obj, data),
+        obj: objectRepr(obj),
+      })
+    }
     const preserved = this.getPreservedFilters(c)
     const name = this.opts.verboseName
     const repr = objectRepr(obj)
@@ -1034,6 +1055,16 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
 
   /** Response after changing (Django's `response_change`). */
   async responseChange(c: Context, obj: M, data: FormDataLike): Promise<Response> {
+    if (isPopupRequest(c, data)) {
+      const objectId = kwargs(c).object_id
+      const newValue = this.popupValue(c, obj, data)
+      return this.responsePopup(c, {
+        action: 'change',
+        value: objectId === undefined ? newValue : unquote(String(objectId)),
+        obj: objectRepr(obj),
+        newValue,
+      })
+    }
     const preserved = this.getPreservedFilters(c)
     const name = this.opts.verboseName
     const repr = objectRepr(obj)
@@ -1066,13 +1097,42 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
   }
 
   /** Response after deleting (Django's `response_delete`). */
-  async responseDelete(c: Context, objDisplay: string): Promise<Response> {
+  async responseDelete(c: Context, objDisplay: string, objId?: string): Promise<Response> {
+    if (objId !== undefined && isPopupRequest(c)) {
+      return this.responsePopup(c, { action: 'delete', value: objId, obj: objDisplay })
+    }
     await this.messageUser(
       c,
       `The ${this.opts.verboseName} “${objDisplay}” was deleted successfully.`,
       SUCCESS,
     )
     return this.postSaveRedirect(c, this.getPreservedFilters(c))
+  }
+
+  /** The `_to_field` value of `obj` reported to a popup's opener (the pk when no `_to_field` was given). */
+  protected popupValue(c: Context, obj: M, data?: FormDataLike): string {
+    const toField = requestToField(c, data)
+    const field = toField ? this.opts.getForwardField(toField) : null
+    const attname = field ? field.attname : this.opts.pk.attname
+    return String((obj as any)[attname] ?? '')
+  }
+
+  /** The page a related-object popup answers with (Django's `popup_response.html`). */
+  async responsePopup(c: Context, response: PopupResponse): Promise<Response> {
+    const { PopupResponsePage } = this.adminSite.getTheme()
+    return this.adminSite.render(
+      c,
+      <PopupResponsePage response={response} staticUrl={(name) => this.adminSite.staticUrl(name)} />,
+    )
+  }
+
+  /** Raise `DisallowedModelAdminToField` for a `_to_field` no registered relation targets (Django). */
+  protected checkToField(c: Context, data?: FormDataLike): string | null {
+    const toField = requestToField(c, data)
+    if (toField && !toFieldAllowed(this.adminSite, this.model, toField)) {
+      throw new DisallowedModelAdminToField(`The field ${toField} cannot be referenced.`)
+    }
+    return toField
   }
 
   protected async notFoundRedirect(c: Context, objectId: string): Promise<Response> {
@@ -1331,7 +1391,7 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
     const preserved = cl.preservedFilters()
     const empty = this.getEmptyValueDisplay()
     const pkName = this.opts.pk.name
-    const { Widget } = this.adminSite.getTheme()
+    const theme = this.adminSite.getTheme()
     const rows: ResultRow[] = []
     for (let r = 0; r < cl.resultList.length; r++) {
       const obj = cl.resultList[r] as M
@@ -1381,7 +1441,7 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
             cells.push({
               isLink: false,
               className: `field-${key}`,
-              content: <Widget form={form} field={ff} />,
+              content: <FieldWidget theme={theme} form={form} field={ff} />,
               errors: form.errors[name],
             })
             continue
@@ -1479,6 +1539,8 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
   async changeformView(c: Context, objectIdRaw: string | null): Promise<Response> {
     const isPost = c.req.method === 'POST'
     const data = isPost ? await readFormData(c) : undefined
+    const toField = this.checkToField(c, data)
+    const isPopup = isPopupRequest(c, data)
     let objectId = objectIdRaw === null ? null : unquote(objectIdRaw)
     const saveAsNew = isPost && data!.has('_saveasnew') && this.saveAs
     if (saveAsNew) objectId = null
@@ -1540,7 +1602,7 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
       formsets = await this.getFormsets(c, instance, sourceObj, undefined, false)
     }
 
-    const ctx = await this.adminSite.eachContext(c)
+    const ctx = { ...(await this.adminSite.eachContext(c)), isPopup }
     const fieldsetViews = await this.buildFieldsets(c, fieldsets, form, add ? null : (obj as M), readonlyView)
     const inlineViews: InlineView[] = []
     for (const { inline, formset } of formsets)
@@ -1555,11 +1617,12 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
     const canSave = (canChange && !add) || (add && hasAdd)
     const submitRow = {
       showSave: canSave,
-      showSaveAsNew: !add && this.saveAs && hasAdd && canChange,
-      showSaveAndAddAnother: hasAdd && (!this.saveAs || add) && canSave,
-      showSaveAndContinue: canSave && (add || canChange),
-      deleteUrl: hasDelete ? this.addPreservedFilters(this.url('delete', obj), preserved) : null,
-      closeUrl: readonlyView ? this.addPreservedFilters(this.url('changelist'), preserved, true) : null,
+      showSaveAsNew: !isPopup && !add && this.saveAs && hasAdd && canChange,
+      showSaveAndAddAnother: !isPopup && hasAdd && (!this.saveAs || add) && canSave,
+      showSaveAndContinue: !isPopup && canSave && (add || canChange),
+      deleteUrl: !isPopup && hasDelete ? this.addPreservedFilters(this.url('delete', obj), preserved) : null,
+      closeUrl:
+        readonlyView && !isPopup ? this.addPreservedFilters(this.url('changelist'), preserved, true) : null,
     }
     const url = new URL(c.req.url)
     const crumbs = await this.breadcrumbs(c, [{ label: add ? `Add ${name}` : objectRepr(obj) }])
@@ -1581,11 +1644,18 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
         nonFieldErrors={form.nonFieldErrors()}
         fieldsets={fieldsetViews}
         inlines={inlineViews}
-        hiddenFields={null}
+        hiddenFields={
+          isPopup ? (
+            <>
+              <input type="hidden" name={IS_POPUP_VAR} value="1" />
+              {toField ? <input type="hidden" name={TO_FIELD_VAR} value={toField} /> : null}
+            </>
+          ) : null
+        }
         submitRow={submitRow}
         saveOnTop={this.saveOnTop}
-        historyUrl={add ? null : this.addPreservedFilters(this.url('history', obj), preserved)}
-        viewOnSiteUrl={add ? null : this.getViewOnSiteUrl(obj)}
+        historyUrl={add || isPopup ? null : this.addPreservedFilters(this.url('history', obj), preserved)}
+        viewOnSiteUrl={add || isPopup ? null : this.getViewOnSiteUrl(obj)}
         readonlyView={readonlyView}
       />,
     )
@@ -1631,15 +1701,20 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
     const obj = await this.getObject(c, objectId)
     if (!obj) return this.notFoundRedirect(c, objectId)
     if (!(await this.hasDeletePermission(c, obj))) throw new PermissionDenied()
+    const isPost = c.req.method === 'POST'
+    const data = isPost ? await readFormData(c) : undefined
+    const toField = this.checkToField(c, data)
+    const isPopup = isPopupRequest(c, data)
     const { deleted, modelCount, permsNeeded, protected: prot } = await this.getDeletedObjects([obj], c)
-    if (c.req.method === 'POST' && !prot.length) {
+    if (isPost && !prot.length) {
       if (permsNeeded.length) throw new PermissionDenied()
       const display = objectRepr(obj)
+      const objId = toField ? this.popupValue(c, obj, data) : String(objectId)
       await this.logDeletion(c, obj, display)
       await this.deleteModel(c, obj)
-      return this.responseDelete(c, display)
+      return this.responseDelete(c, display, isPopup ? objId : undefined)
     }
-    const ctx = await this.adminSite.eachContext(c)
+    const ctx = { ...(await this.adminSite.eachContext(c)), isPopup }
     const preserved = this.getPreservedFilters(c)
     const title =
       permsNeeded.length || prot.length ? `Cannot delete ${this.opts.verboseName}` : 'Are you sure?'
@@ -1663,7 +1738,14 @@ export class ModelAdmin<M extends BaseModel = any> extends BaseModelAdmin<M> {
         modelCount={modelCount}
         permsLacking={permsNeeded}
         protectedObjects={prot}
-        hidden={[]}
+        hidden={
+          isPopup
+            ? [
+                [IS_POPUP_VAR, '1'],
+                ...(toField ? ([[TO_FIELD_VAR, toField]] as Array<[string, string]>) : []),
+              ]
+            : []
+        }
         action={`${url.pathname}${url.search}`}
         cancelUrl={this.addPreservedFilters(this.url('change', obj), preserved)}
         currentModel={this.model}
