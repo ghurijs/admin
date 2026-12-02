@@ -31,6 +31,12 @@
   comma-separated and survive paging and sorting. Bad input is ignored with a warning message (and
   `ListFilter.errors`). Each filter has a `form(cl)`: a `FilterForm` on `ChangeListFilterView.form` for themes,
   rendered by the default theme as a small GET form in the filter sidebar (`FilterFormView`).
+- For themes: `AdminContext.site` (the `AdminSite` rendering the page), `ModelForm.modelAdmin` (the ModelAdmin or
+  inline admin that built the form, so `Widget` and `RelatedFieldWidgetWrapper` can read admin options on any
+  site), `site` on the context-less `AutocompleteResultsProps` / `PopupResponsePageProps`,
+  `ResultRow.deleteUrl` (the delete page when `hasDeletePermission(c, obj)`, else null; not shown by the
+  default theme) and `field.meta.file` on file / image widgets (`FileWidgetInfo`: `accept` and the extensions
+  every `FileExtensionValidator` allows; `@ghuri/storage` has no size validator, so no size limit is exposed).
 
 ## 0.1.0-alpha.2
 

@@ -116,6 +116,7 @@ export {
   type Fieldset,
   type FieldsetOptions,
   type FieldsetsInput,
+  type FileWidgetInfo,
   type FormfieldOverrides,
   flattenFieldsets,
   getForeignKey,

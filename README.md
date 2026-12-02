@@ -596,6 +596,17 @@ The data themes need for the newer features sits on the props: `field.meta.relat
 `ChangeListFilterView.form` (`FilterForm`). `FieldWidget` renders a widget with its related links (use it in a
 custom `Fieldset`), `FilterFormView` a filter form.
 
+More data for themes:
+
+- `ctx.site` is the `AdminSite` rendering the page (`ctx.site.getModelAdmin(model)`), and every admin form has
+  `form.modelAdmin` (the ModelAdmin, or the inline admin for inline rows), so widget-level components can read
+  admin options on any site. `AutocompleteResults` and `PopupResponsePage`, which get no `ctx`, get `site`.
+- `ResultRow.deleteUrl` is the object's delete page when the user may delete it, else null (for a row menu;
+  the default theme does not show it).
+- File and image widgets carry `field.meta.file` (`FileWidgetInfo`): the field's `accept` option and the
+  extensions its `FileExtensionValidator`s allow. Only what the field declares: `@ghuri/storage` has no size
+  validator, so there is no size limit to show.
+
 Pages receive `ctx` (`AdminContext`: user, available apps, URLs, CSRF token, messages, `ctx.urls.static(name)`
 and `ctx.theme`). `CsrfInput` and `fieldId` are exported for skins. `createTheme(overrides, base)` extends another
 theme and throws `ImproperlyConfigured` for unknown component names. Theme files that differ from the default get a

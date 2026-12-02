@@ -385,6 +385,11 @@ export class ModelForm {
   readonly emptyPermitted: boolean
   errors: Record<string, string[]> = {}
   cleanedData: Record<string, unknown> = {}
+  /**
+   * The ModelAdmin (or inline admin) that built this form, set by the admin; `form.modelAdmin.adminSite` is the
+   * site. Lets widget-level theme components read admin options.
+   */
+  modelAdmin: import('./options').BaseModelAdmin<any> | null = null
   private initialValues: Record<string, unknown> = {}
   private extraInitial: Record<string, unknown>
   private cleaned = false

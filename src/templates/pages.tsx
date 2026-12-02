@@ -2,6 +2,7 @@
 import type { Child } from 'hono/jsx'
 import type { ObjectAction } from '../options'
 import type { PopupResponse } from '../related'
+import type { AdminSite } from '../site'
 import { type AdminContext, type Crumb, CsrfInput } from './base'
 
 export interface RecentAction {
@@ -290,6 +291,8 @@ export interface AutocompleteResult {
 
 /** No `ctx`: building it would consume the request's flash messages. */
 export interface AutocompleteResultsProps {
+  /** The admin site answering the request. */
+  site: AdminSite
   results: AutocompleteResult[]
   /** 1-based page of results. */
   page: number
@@ -517,6 +520,8 @@ export function HistoryPage({
 
 /** No `ctx`: building it would consume the request's flash messages, which belong to the opener's next page. */
 export interface PopupResponsePageProps {
+  /** The admin site answering the request. */
+  site: AdminSite
   /** What to report back to the opener / parent frame. */
   response: PopupResponse
   /** URL of one of the theme's static files (`popup_response.js` in the default theme). */
