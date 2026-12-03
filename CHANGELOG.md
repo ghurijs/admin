@@ -4,6 +4,14 @@
 
 - `AdminSite.register()` refuses models with a composite primary key (`ImproperlyConfigured`), as Django's admin does.
 
+## 0.1.0-alpha.4
+
+- Fixed: popup-mode pages (`?_popup=1`) answer with `X-Frame-Options: SAMEORIGIN`, so a theme can show the
+  related-object form in a frame (the admin theme's side drawer) under the default `X_FRAME_OPTIONS: 'DENY'`.
+  Before, the frame was refused and the theme fell back to a popup window unless the project loosened the setting
+  for the whole site. Only the admin's own origin may frame these pages, and only these pages; a header the view
+  set itself is kept.
+
 ## 0.1.0-alpha.3
 
 - Related-object links (Django's `RelatedFieldWidgetWrapper`): select, select-multiple, filter-horizontal/vertical
