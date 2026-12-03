@@ -1,4 +1,5 @@
 // AdminSite (Django's django.contrib.admin.sites).
+
 import {
   authenticate,
   login as authLogin,
@@ -36,6 +37,7 @@ import type { BaseModel, ModelClass } from '@ghuri/orm'
 import type { Context } from 'hono'
 import type { Child } from 'hono/jsx'
 import { deleteSelected } from './actions'
+import { IS_POPUP_VAR } from './changelist'
 import { consumeMessages } from './messages'
 import { LogEntry } from './models'
 import { type ActionFunction, ModelAdmin } from './options'
@@ -53,7 +55,7 @@ import {
 } from './theme'
 import { capfirst, escapeRegExp, objectRepr, quote } from './utils'
 
-export const VERSION = '0.1.0-alpha.3'
+export const VERSION = '0.1.0-alpha.4'
 export const DEFAULT_HTMX_URL = 'https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js'
 
 /** `ADMIN_ASSETS` setting: where the admin loads htmx from, plus extra stylesheets / scripts. */
@@ -258,6 +260,14 @@ export class AdminSite {
       if (!opts.cacheable) {
         try {
           if (!res.headers.has('Cache-Control')) res.headers.set('Cache-Control', NEVER_CACHE)
+        } catch {}
+      }
+      // A popup-mode page (`?_popup=1`) may be framed by the admin's own pages, so a theme can host it in a
+      // drawer instead of a window. XFrameOptionsMiddleware keeps a header the view set, so this holds under
+      // the default `X_FRAME_OPTIONS: 'DENY'`; other origins still cannot frame it.
+      if (new URL(c.req.url).searchParams.has(IS_POPUP_VAR)) {
+        try {
+          if (!res.headers.has('X-Frame-Options')) res.headers.set('X-Frame-Options', 'SAMEORIGIN')
         } catch {}
       }
       return res
