@@ -1,5 +1,6 @@
 import { Group, User } from '@ghuri/auth'
-import { createContext, include, path, reverse, runWithContext } from '@ghuri/core'
+import { createContext, ImproperlyConfigured, include, path, reverse, runWithContext } from '@ghuri/core'
+import { CompositePrimaryKey, IntegerField, Model } from '@ghuri/orm'
 import type { Context } from 'hono'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -100,6 +101,22 @@ describe('AdminSite', () => {
     const desc = { value: () => 1 } as PropertyDescriptor
     display({ boolean: true })({}, 'm', desc)
     expect(getDisplayOptions(desc.value)?.boolean).toBe(true)
+  })
+
+  it('refuses models with a composite primary key (like Django)', () => {
+    class Membership extends Model({
+      pk: new CompositePrimaryKey('groupId', 'person'),
+      groupId: new IntegerField(),
+      person: new IntegerField(),
+    }) {
+      static Meta = { appLabel: 'blog' }
+    }
+    const site = new AdminSite({ name: 'tmp-composite' })
+    expect(() => site.register(Membership)).toThrow(ImproperlyConfigured)
+    expect(() => site.register(Membership)).toThrow(
+      'The model Membership has a composite primary key, so it cannot be registered with admin.',
+    )
+    expect(site.isRegistered(Membership)).toBe(false)
   })
 
   it('auto-registers UserAdmin and GroupAdmin', () => {

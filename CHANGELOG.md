@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `AdminSite.register()` refuses models with a composite primary key (`ImproperlyConfigured`), as Django's admin does.
+
 ## 0.1.0-alpha.3
 
 - Related-object links (Django's `RelatedFieldWidgetWrapper`): select, select-multiple, filter-horizontal/vertical
