@@ -191,6 +191,18 @@ describe('related-object popups', () => {
     expect(await text('/admin/')).not.toContain('was added successfully')
   })
 
+  it('lets its own origin frame a popup page, and only a popup page', async () => {
+    await s.superuser()
+    const popup = await s.client.get('/admin/blog/publisher/add/?_to_field=id&_popup=1')
+    expect(popup.headers.get('X-Frame-Options')).toBe('SAMEORIGIN')
+    const saved = await s.client.post('/admin/blog/publisher/add/?_to_field=id&_popup=1', {
+      form: { name: 'Framed', _popup: '1', _save: 'Save' },
+    })
+    expect(saved.headers.get('X-Frame-Options')).toBe('SAMEORIGIN')
+    const page = await s.client.get('/admin/blog/publisher/add/')
+    expect(page.headers.get('X-Frame-Options')).not.toBe('SAMEORIGIN')
+  })
+
   it('answers a change with the old value, the new value and the label', async () => {
     await s.superuser()
     const pub = await Publisher.objects.create({ name: 'Old' })
