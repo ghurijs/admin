@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.5
 
 - `AdminSite.register()` refuses models with a composite primary key (`ImproperlyConfigured`), as Django's admin does.
 
