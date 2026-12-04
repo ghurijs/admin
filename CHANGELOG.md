@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `AdminSite.register()` refuses models with a composite primary key (`ImproperlyConfigured`), as Django's admin does.
+
 ## 0.1.0-alpha.4
 
 - Fixed: popup-mode pages (`?_popup=1`) answer with `X-Frame-Options: SAMEORIGIN`, so a theme can show the

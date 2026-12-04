@@ -158,6 +158,11 @@ export class AdminSite {
           `The model ${(model as any)._meta.objectName} is abstract, so it cannot be registered with admin.`,
         )
       }
+      if ((model as any)._meta.isCompositePk) {
+        throw new ImproperlyConfigured(
+          `The model ${(model as any)._meta.objectName} has a composite primary key, so it cannot be registered with admin.`,
+        )
+      }
       const existing = this._registry.get(model)
       if (existing && !existing.auto) {
         throw new AlreadyRegistered(
