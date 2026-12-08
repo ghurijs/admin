@@ -38,7 +38,7 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "scripts": {
     "build": "tsup",
@@ -54,7 +54,7 @@
     "@ghuri/core": "^0.1.0-alpha.0",
     "@ghuri/orm": "^0.1.0-alpha.0",
     "@ghuri/storage": "^0.1.0-alpha.0",
-    "hono": "^4.13.0"
+    "hono": "^5.0.0"
   },
   "peerDependenciesMeta": {
     "@ghuri/storage": {
@@ -71,7 +71,7 @@
     "@types/node": "^24.0.0",
     "better-sqlite3": "^13.1.1",
     "drizzle-orm": "^0.45.4",
-    "hono": "^4.13.0",
+    "hono": "^5.0.0",
     "miniflare": "^4.20260730.0",
     "tsup": "^8.5.1",
     "typescript": "~5.9.3",
