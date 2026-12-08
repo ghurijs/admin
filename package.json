@@ -1,6 +1,6 @@
 {
   "name": "@ghuri/admin",
-  "version": "0.1.0-alpha.5",
+  "version": "0.1.0-alpha.6",
   "description": "Ghuri admin: the Django admin for Cloudflare and beyond",
   "type": "module",
   "license": "MIT",
