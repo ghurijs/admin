@@ -129,7 +129,7 @@ export const ADMIN_JS = `
   }
 
   // ---- searchable selects (single selects with many options get a filter box) -------------------
-  var SEARCH_MIN_OPTIONS = 10, SEARCH_MAX_SHOWN = 200;
+  var SEARCH_MIN_OPTIONS = 10, SEARCH_MAX_SHOWN = 200, LIST_MIN_HEIGHT = 80;
   function initSearchableSelects(root) {
     $('form select', root).forEach(function (select) {
       if (select.multiple || select.disabled || select.dataset.searchInit || select.hasAttribute('data-no-search')) return;
@@ -181,12 +181,29 @@ export const ADMIN_JS = `
         }
         active = -1; setActive(current >= 0 ? current : (q !== '' && shown ? 0 : -1));
       }
+      // With its keyboard open, iOS measures from the visible part of the page but places fixed boxes from the whole
+      // of it, so see where the panel landed and make up the difference.
+      function moveTo(x, y, gap) {
+        panel.style.left = x + 'px'; panel.style.top = y + 'px';
+        var at = panel.getBoundingClientRect(), dx = x - at.left, dy = y + gap - at.top;
+        if (Math.abs(dx) >= 1) panel.style.left = x + dx + 'px';
+        if (Math.abs(dy) >= 1) panel.style.top = y + dy + 'px';
+      }
+      // Under the toggle, or above it when there is more room there, with the list cut to the space that is really
+      // visible: the visual viewport leaves out the on-screen keyboard.
       function place() {
-        var r = toggle.getBoundingClientRect(), h = panel.offsetHeight;
-        var up = r.bottom + h > window.innerHeight && r.top > h;
-        panel.style.left = Math.max(4, Math.min(r.left, window.innerWidth - panel.offsetWidth - 4)) + 'px';
-        panel.style.top = (up ? r.top - h : r.bottom) + 'px';
-        panel.style.minWidth = r.width + 'px';
+        var r = toggle.getBoundingClientRect(), vv = window.visualViewport, at = list.scrollTop;
+        var top = vv ? vv.pageTop - window.scrollY : 0, bottom = top + (vv ? vv.height : window.innerHeight);
+        list.style.maxHeight = ''; panel.style.minWidth = r.width + 'px';
+        var h = panel.offsetHeight, gap = parseFloat(getComputedStyle(panel).marginTop) || 0;
+        var below = bottom - r.bottom - gap, above = r.top - top - gap;
+        var up = h > below && above > below, over = h - (up ? above : below);
+        if (over > 0) {
+          list.style.maxHeight = Math.max(LIST_MIN_HEIGHT, list.offsetHeight - over) + 'px';
+          h = panel.offsetHeight;
+        }
+        list.scrollTop = at;
+        moveTo(Math.max(4, Math.min(r.left, window.innerWidth - panel.offsetWidth - 4)), up ? r.top - h - 2 * gap : r.bottom, gap);
       }
       function isOpen() { return !panel.classList.contains('hidden'); }
       function open() {
@@ -194,16 +211,23 @@ export const ADMIN_JS = `
         input.value = ''; panel.classList.remove('hidden'); toggle.setAttribute('aria-expanded', 'true');
         render(); place(); input.focus();
         document.addEventListener('mousedown', outside, true);
-        window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', close);
+        watch('addEventListener');
       }
       function close() {
         if (!isOpen()) return;
         panel.classList.add('hidden'); toggle.setAttribute('aria-expanded', 'false');
         document.removeEventListener('mousedown', outside, true);
-        window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', close);
+        watch('removeEventListener');
       }
       function outside(e) { if (!wrap.contains(e.target)) close(); }
-      function onScroll(e) { if (!panel.contains(e.target)) close(); }
+      // The panel follows its toggle. It must not close on scroll or resize: on a phone, focusing the search box opens
+      // the keyboard, which scrolls (iOS) or resizes (Android) the page at once.
+      function follow(e) { if (!(e.target instanceof Node && panel.contains(e.target))) place(); }
+      function watch(method) {
+        window[method]('scroll', follow, true); window[method]('resize', follow);
+        var vv = window.visualViewport;
+        if (vv) { vv[method]('scroll', follow); vv[method]('resize', follow); }
+      }
       function choose(li) {
         if (!li || li.dataset.value === undefined) return;
         if (select.value !== li.dataset.value) {

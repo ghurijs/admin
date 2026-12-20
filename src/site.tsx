@@ -36,6 +36,7 @@ import {
 import type { BaseModel, ModelClass } from '@ghuri/orm'
 import type { Context } from 'hono'
 import type { Child } from 'hono/jsx'
+import { version } from '../package.json'
 import { deleteSelected } from './actions'
 import { IS_POPUP_VAR } from './changelist'
 import { consumeMessages } from './messages'
@@ -46,7 +47,6 @@ import type { RecentAction } from './templates/pages'
 import {
   type AdminTheme,
   type AdminThemeOverrides,
-  defaultTheme,
   getAdminTheme,
   resolveTheme,
   staticBody,
@@ -55,7 +55,7 @@ import {
 } from './theme'
 import { capfirst, escapeRegExp, objectRepr, quote } from './utils'
 
-export const VERSION = '0.1.0-alpha.4'
+export const VERSION: string = version
 export const DEFAULT_HTMX_URL = 'https://cdn.jsdelivr.net/npm/htmx.org@2.0.4/dist/htmx.min.js'
 
 /** `ADMIN_ASSETS` setting: where the admin loads htmx from, plus extra stylesheets / scripts. */
@@ -303,8 +303,8 @@ export class AdminSite {
   /** URL of a theme static file; the query string busts caches when the file changes. */
   staticUrl(name: string): string {
     const file = this.getTheme().static[name]
-    const builtin = file === undefined || file === defaultTheme.static[name]
-    return `${this.reverse('static', { path: name })}?v=${VERSION}${builtin ? '' : `-${staticHash(file)}`}`
+    // The files are served with a year-long cache, so the URL must change with the content.
+    return `${this.reverse('static', { path: name })}?v=${VERSION}${file === undefined ? '' : `-${staticHash(file)}`}`
   }
 
   /** URL patterns (Django's `get_urls`). Override to add site-level views. */

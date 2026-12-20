@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { ImproperlyConfigured, path } from '@ghuri/core'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -16,6 +17,7 @@ import {
   VERSION,
   type WidgetProps,
 } from '../src/index'
+import { staticHash } from '../src/theme'
 import { Category, Comment, Post, Tag } from './blog/models'
 import { type AdminTestSetup, setupAdmin, urls } from './helpers'
 
@@ -98,7 +100,11 @@ describe('admin themes', () => {
   it('uses the default theme unless one is set', async () => {
     expect(admin.site.getTheme()).toBe(defaultTheme)
     expect(getAdminTheme()).toBe(defaultTheme)
-    expect(admin.site.staticUrl('admin.css')).toBe(`/admin/static/admin.css?v=${VERSION}`)
+    // The content's hash, not only the version: a changed file must not be served from the year-long cache.
+    expect(admin.site.staticUrl('admin.css')).toBe(
+      `/admin/static/admin.css?v=${VERSION}-${staticHash(defaultTheme.static['admin.css']!)}`,
+    )
+    expect(VERSION).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version)
   })
 
   it('renders overridden components and falls back to the default for the rest', async () => {
