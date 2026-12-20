@@ -71,6 +71,7 @@
     "@types/node": "^24.0.0",
     "better-sqlite3": "^13.1.1",
     "drizzle-orm": "^0.45.4",
+    "happy-dom": "^21.0.4",
     "hono": "^5.0.0",
     "miniflare": "^4.20260730.0",
     "tsup": "^8.5.1",

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: searchable selects (more than 10 options) could not be used on a phone. Opening one focuses its search box,
+  which brings up the keyboard; that scrolls (iOS) or resizes (Android) the page, and the panel closed on either. The
+  panel now follows its select, and its list fits the space the keyboard leaves. A press outside, Escape and Tab still
+  close it.
+- Fixed: after an upgrade, browsers kept running the old `admin.js` and `admin.css`. Both are cached for a year, and
+  the version in their URL had stayed at 0.1.0-alpha.4. Their URLs now carry a hash of the content, as theme files'
+  already did, and `VERSION` is read from `package.json`.
+
 ## 0.1.0-alpha.6
 
 - Hono 5: the `hono` peer and dev dependency is now `^5.0.0`, and `engines.node` is `>=22.12` (Hono 5 needs it). Apps
