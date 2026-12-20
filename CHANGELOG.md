@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.7
 
 - Fixed: searchable selects (more than 10 options) could not be used on a phone. Opening one focuses its search box,
   which brings up the keyboard; that scrolls (iOS) or resizes (Android) the page, and the panel closed on either. The
